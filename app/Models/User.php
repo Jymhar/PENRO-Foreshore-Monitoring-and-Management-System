@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -40,6 +41,46 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * @return HasMany<RegisteredDevice, $this>
+     */
+    public function devices(): HasMany
+    {
+        return $this->hasMany(RegisteredDevice::class);
+    }
+
+    /**
+     * @return HasMany<ApplicationStatusLog, $this>
+     */
+    public function statusChanges(): HasMany
+    {
+        return $this->hasMany(ApplicationStatusLog::class, 'changed_by');
+    }
+
+    /**
+     * @return HasMany<ApplicationRemark, $this>
+     */
+    public function remarksCreated(): HasMany
+    {
+        return $this->hasMany(ApplicationRemark::class, 'created_by');
+    }
+
+    /**
+     * @return HasMany<ActivityLog, $this>
+     */
+    public function activityLogs(): HasMany
+    {
+        return $this->hasMany(ActivityLog::class);
+    }
+
+    /**
+     * @return HasMany<SyncConflict, $this>
+     */
+    public function resolvedConflicts(): HasMany
+    {
+        return $this->hasMany(SyncConflict::class, 'resolved_by');
     }
 
     /**

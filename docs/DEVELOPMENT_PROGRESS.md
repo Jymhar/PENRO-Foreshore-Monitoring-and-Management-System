@@ -7,8 +7,8 @@ Last updated: 2026-12-14
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Project inspection and initialization | **Complete** |
-| 2 | Database design, migrations, models, seeders | Next |
-| 3 | Authentication and application layout | Not started |
+| 2 | Database design, migrations, models, seeders | **Schema complete; import pending** |
+| 3 | Authentication and application layout | Next |
 | 4 | Dashboard | Not started |
 | 5 | Application management | Not started |
 | 6 | Location and rental monitoring | Not started |
@@ -63,7 +63,48 @@ php artisan migrate:status → all base migrations Ran
 php artisan test --compact → 5 passed, 5 assertions
 ```
 
-No application feature tests exist yet; the five passing tests are the starter kit's baseline tests.
+## Phase 2 — database schema complete
+
+Completed on 2026-12-14.
+
+### Migrations
+
+All eleven tables were created and migrated successfully:
+
+- `municipalities`, `barangays`, `cenros`, `application_statuses`
+- `applications` with ULID `public_id`, version counter, source traceability, nullable area/rental, soft deletes, and restrictive foreign keys
+- `application_status_logs`, `application_remarks`
+- `registered_devices`, `sync_logs`, `sync_conflicts`, `activity_logs`
+
+### Models and factories
+
+- Eloquent models for every table with typed relationships, casts, and soft deletes where required.
+- `HasPublicId` concern generates ULIDs for syncable records.
+- `Application::getRouteKeyName()` uses `public_id` for route binding.
+- Factories created for every model; the application factory supports a `withoutRental()` state for missing-data tests.
+
+### Seeders
+
+- `ApplicationStatusSeeder` creates the exact eight required statuses and is idempotent.
+- `DatabaseSeeder` no longer creates the starter kit's test user. It seeds reference statuses only.
+
+### Tests and verification
+
+```text
+php artisan migrate       → all eleven migrations ran
+php artisan db:seed       → ApplicationStatusSeeder completed
+php artisan test          → 18 passed, 47 assertions
+phpstan analyse           → 0 errors
+pint                      → passed
+```
+
+The tests cover status seeding, duplicate application numbers, null-versus-zero behavior, ULID generation, relationships, soft delete/restore, status history, remarks, referential integrity, activity logs, device revocation, and sync conflict casts.
+
+### Deliberately not done yet
+
+- No municipality, barangay, or CENRO records were seeded. Their mapping and import scope must be confirmed first.
+- No workbook records were imported.
+- No production administrator account was created.
 
 ## Inspection findings carried into Phase 2
 
@@ -77,27 +118,24 @@ No application feature tests exist yet; the five passing tests are the starter k
 
 ## Known limitations and risks
 
-- No authentication or application modules exist yet.
-- No offline/PWA capability exists yet.
+- No authentication, administrative UI, application CRUD, dashboard, reports, or offline/PWA capability exists yet.
 - No Excel, PDF, charting, or Sanctum dependencies are installed yet.
+- Location lookup data and workbook records are not imported.
+- The `CM` / `CSJ` CENRO mapping and import scope remain unconfirmed.
 - Development database uses a blank root password; this is local only.
 - Background Sync support varies by browser; the design requires manual and online-event fallbacks.
 - The workbooks are reference data and are not in version control; the import process must be reproducible from the original files.
 
-## Next phase — Phase 2
+## Next steps
 
-Planned order:
-
-1. Confirm the open schema questions (CENRO mapping, duplicate policy, import scope).
-2. Create lookup and status migrations and seed only verified data.
-3. Create the applications migration with `public_id`, versioning, source traceability, and correct nullable/decimal types.
-4. Create status logs, remarks, activity, device, and sync tables.
-5. Add Eloquent models, relationships, casts, and factories.
-6. Add model and migration tests.
-7. Build a read-only workbook inspection/import dry-run that reports duplicates and unresolved lookups without writing data.
+1. Confirm `CM` / `CSJ` mapping, duplicate policy, and whether CY 2022–2026 are all in scope.
+2. Add verified municipality, barangay, and CENRO seed data.
+3. Build the read-only workbook inspection/import dry-run and review its duplicate/unresolved-lookup report.
+4. Begin Phase 3: administrator authentication, session security, and the institutional application shell.
 
 ## Change log
 
 | Date | Change |
 |---|---|
 | 2026-12-14 | Phase 1 complete: baseline initialized, environment and database verified, documentation created, starter tests passing. |
+| 2026-12-14 | Phase 2 schema complete: 11 migrations, 11 models, factories, status seeder, 18 passing tests, PHPStan and Pint clean. Workbook import intentionally deferred. |

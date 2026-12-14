@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 1 baseline. The framework, database connection, and test runner are verified. Application modules are not implemented yet.
+Phase 2 schema baseline. The framework, database connection, migrations, models, seeders, and test runner are verified. Administrative modules are not implemented yet.
 
 ## Verified technology stack
 
