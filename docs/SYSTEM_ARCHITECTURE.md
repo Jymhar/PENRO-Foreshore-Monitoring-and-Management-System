@@ -1,0 +1,167 @@
+# System Architecture
+
+## Status
+
+Phase 1 baseline. The framework, database connection, and test runner are verified. Application modules are not implemented yet.
+
+## Verified technology stack
+
+| Layer | Technology | Verified version |
+|---|---|---|
+| Runtime | PHP | 8.5.13 |
+| Framework | Laravel | 13.46.0 |
+| UI | Livewire + Blade | Livewire 4.4.12 |
+| Styling | Tailwind CSS via Vite | Tailwind 4.x |
+| Client reactivity | Alpine.js (bundled with Livewire where needed) | Provided by Livewire |
+| Database | MySQL / MariaDB | MariaDB 10.4.32 in development |
+| Build | Vite (`vite-plus`) | Installed via `package.json` |
+| Tests | Pest | Pest 5.x |
+| Static analysis | Larastan / PHPStan | Installed |
+
+Dependencies for charting, PDF export, Excel export, API tokens, and PWA support are **not installed yet**. Each will be justified before installation.
+
+## High-level shape
+
+```text
+Browser / installed PWA
+  ├─ Blade + Livewire components (online CRUD and dashboards)
+  ├─ Service worker (asset and shell caching)
+  ├─ IndexedDB (local records, outbox, sync metadata)
+  └─ Sync client (manual and automatic when online)
+                │ HTTPS / JSON
+                ▼
+Laravel application
+  ├─ Web routes + session auth (administrator)
+  ├─ Versioned sync API (device-authenticated)
+  ├─ Domain services (records, status, reports, sync)
+  ├─ Policies / middleware (authentication, rate limiting, device checks)
+  └─ Eloquent models + database transactions
+                │
+                ▼
+MySQL (authoritative database)
+  └─ Audit tables: status logs, remarks, activity logs, sync logs, conflicts
+```
+
+## Layering conventions
+
+- **Livewire components** own UI state and call domain services or models. They must not contain large reporting queries.
+- **Controllers** are reserved for non-Livewire endpoints, authentication, exports, and the sync API. They validate through Form Requests.
+- **Services** hold multi-step business operations: application creation/update, status transitions, imports, report assembly, synchronization. Anything touching more than one table runs in a database transaction.
+- **Models** define relationships, casts, scopes, and small accessors. Business workflows belong in services.
+- **Form Requests** perform server-side validation. Validation is never delegated to the browser.
+- **Policies** guard record access. With one administrator role, policies still centralize authorization so a future role expansion does not require scattered checks.
+
+## Key architectural decisions
+
+### 1. MySQL is the single authoritative store
+
+Every device synchronizes to the central MySQL database. IndexedDB is a working copy, never a second source of truth. Conflicts are detected and surfaced; the server never silently accepts a blind overwrite.
+
+### 2. Livewire-first UI with Blade layouts
+
+The interface is server-rendered and progressively enhanced. This keeps authorization and validation on the server and reduces custom JavaScript. Alpine.js is limited to local interactions. Offline screens use the same design language but read from IndexedDB.
+
+### 3. Internal bigint keys plus public ULIDs
+
+Transactional tables keep an auto-incrementing bigint primary key for compact foreign keys. Each syncable record also receives a `public_id` (ULID) that is:
+
+- generated on the client for offline-created records,
+- unique across devices,
+- used in URLs and API payloads,
+- the idempotency key for synchronization.
+
+This avoids exposing sequential identifiers and prevents duplicate records when a queued create is retried.
+
+### 4. Optimistic concurrency with a version counter
+
+Every syncable record carries an integer `version`. A client submits the version it based its edit on. The server compares versions inside a transaction:
+
+- matching version → apply the change and increment the version;
+- stale version → record a conflict and return both versions for manual resolution.
+
+`updated_at` is not sufficient because two edits can occur within the same second.
+
+### 5. Manual status tracking with an append-only history
+
+Application status is selected by the administrator. Status changes write to `application_status_logs`. Dates in the workbook never automatically change the status. The current status is a foreign key on `applications` for fast filtering, while the log preserves the full history.
+
+### 6. Missing values remain null
+
+Land area, annual rental, and appraisal dates are nullable. Reports distinguish "no value recorded" from a recorded zero. Aggregates use `SUM` over non-null values and separately report the count of missing values.
+
+### 7. Timezone
+
+The application timezone is `Asia/Manila` (`config/app.php`, overridable with `APP_TIMEZONE`). Dates from workbooks are interpreted as Philippine civil dates, not UTC instants.
+
+### 8. No hardcoded analytics
+
+Dashboard metrics and reports are database queries. There are no static sample figures in production views. Development seed data is clearly separated from real records and is never loaded into production.
+
+## Security boundaries
+
+- All administrative routes use session authentication and CSRF protection.
+- Authentication attempts are rate limited.
+- Sync endpoints use device-scoped API authentication and reject revoked devices.
+- Passwords are hashed with bcrypt/argon; plaintext passwords are never stored.
+- API tokens are stored hashed by the framework and are never placed in `localStorage`.
+- Applicant data is never exposed through unauthenticated routes.
+- Exports and bulk actions are audited.
+- Production requires HTTPS, secure cookies, a dedicated database user, and tested backups.
+- Offline storage is treated as sensitive. Device revocation and local cache purge are part of the sync design.
+
+## Planned application structure
+
+```text
+app/
+  Http/
+    Controllers/            Web and API controllers
+    Requests/               Validated input objects
+    Middleware/             Device, rate-limit, and access middleware
+  Livewire/                 Administrator UI components
+  Models/                   Eloquent models and relationships
+  Policies/                 Record authorization
+  Services/
+    Applications/           Create, update, archive, status transitions
+    Reports/                Report queries and export assembly
+    Sync/                   Push/pull, conflict detection, idempotency
+    Imports/                Workbook inspection and controlled import
+  Support/                  Value objects, formatters, enums
+database/
+  migrations/               Normalized schema
+  seeders/                  Statuses and verified lookups only
+  factories/                Test data
+resources/
+  views/
+    layouts/                Institutional shell (sidebar, header, breadcrumb)
+    components/             Reusable UI primitives
+    livewire/               Component views
+  js/                       PWA registration, IndexedDB, sync client
+  css/                      Design tokens and Tailwind entry
+routes/
+  web.php
+  api.php                   Versioned sync API (planned)
+tests/
+  Feature/
+  Unit/
+```
+
+## External dependencies planned
+
+| Need | Candidate | Justification | Status |
+|---|---|---|---|
+| API authentication | Laravel Sanctum | First-party, cookie/token support, device tokens | Not installed |
+| Excel export | `maatwebsite/excel` | Required `.xlsx` administrative reports | Not installed |
+| PDF export | `barryvdh/laravel-dompdf` | Server-rendered PDF reports with Laravel support | Not installed |
+| Charts | Chart.js | Required dashboard/report visualizations | Not installed |
+| Icons | Lucide | Consistent institutional icon set | Not installed |
+| Offline storage | Native IndexedDB (small wrapper) | Avoids unnecessary dependencies | Not installed |
+| PWA | Custom service worker + manifest | Full control over caching and update behavior | Not installed |
+
+Versions and compatibility will be checked against Laravel 13 and PHP 8.5 before installation.
+
+## Known constraints
+
+- Background Sync is not available in every browser. A manual sync action and an online-event trigger are required fallbacks.
+- IndexedDB is not encrypted by the browser. Physical device security, device revocation, and cache clearing are the practical controls.
+- Remote access requires a reachable server; offline mode does not provide remote connectivity.
+- MariaDB 10.4 is acceptable for local development but production should use a supported MySQL 8+ release.
