@@ -65,6 +65,13 @@ class Application extends Model
         return 'public_id';
     }
 
+    public function sourceYearLabel(): string
+    {
+        return $this->source_year !== null
+            ? 'CY '.$this->source_year
+            : 'Source year not recorded';
+    }
+
     /**
      * @return BelongsTo<Municipality, $this>
      */

@@ -28,12 +28,12 @@ The system replaces manual Excel-based monitoring of foreshore lease application
 |---|---|---|
 | Authentication | Admin login/logout, hashed passwords, sessions, rate limiting, device registration | Login, logout, throttling, and audit logging complete; device registration pending |
 | Dashboard | Live counts, area/rental totals, charts, recent updates, attention list, sync status | Counts, status distribution, area/rental totals with missing-value counts, attention list, recent status changes complete; sync status pending |
-| Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Next |
-| Application tracking | Eight manual statuses, status history, remarks, timestamps | Not started |
+| Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Register, detail, create/edit, archive/restore, search, filter, sort, and pagination complete; export pending |
+| Application tracking | Eight manual statuses, status history, remarks, timestamps | Complete: append-only status history with actor and timestamp, administrative notes, and data-quality flags for imported anomalies |
 | Location monitoring | Municipality/barangay/CENRO filters, counts, area totals, non-fabricated geographic presentation | Not started |
 | Rental monitoring | Annual rental totals, per-application and per-location summaries, missing-data visibility | Not started |
 | Reports | Master list, appraisal, pending, status, municipality, CENRO, rental, processing; Excel/PDF/print | Not started |
-| Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Not started |
+| Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Application create/update/status/note/archive/restore and authentication actions audited; export and device auditing pending |
 | Settings | Profile, statuses, municipalities, barangays, CENROs, devices, backup configuration, system information | Not started |
 | Offline/PWA | Installable app, cached assets, IndexedDB, local CRUD, outbox, sync API, conflicts | Not started |
 
@@ -112,4 +112,4 @@ Derived baseline statuses: Pending 1, Received by PENRO 4, Released from PENRO 5
 4. **Municipality/barangay master list:** confirmed — lookups are created only from workbook values, not invented geographic data. This produced 13 municipalities and 26 barangays.
 5. **Import scope:** confirmed — all CY 2022–2026 sheets. CY 2022 has no data rows and therefore produced no records.
 6. **Annual rental semantics:** still open — whether the recorded value is always the approved appraisal amount, and how re-appraisals should be versioned.
-7. **Source anomalies:** 11 rows contain at least one date earlier than a preceding stage, and 6 remarks mention a return or memo. These were imported exactly as supplied, flagged in the dry run, and need manual review during Phase 5.
+7. **Source anomalies:** 11 rows contain at least one date earlier than a preceding stage, and 6 remarks mention a return or memo. These were imported exactly as supplied, flagged in the dry run, and are surfaced on the record page for manual review; they are never corrected automatically.

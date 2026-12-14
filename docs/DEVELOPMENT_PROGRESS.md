@@ -11,7 +11,7 @@ Last updated: 2026-12-14
 | 3 | Authentication and application layout | **Complete** |
 | 4 | Dashboard | **Core complete; sync widget pending Phase 8** |
 | 4b | CY 2022–2026 workbook import | **Complete** |
-| 5 | Application management | Next |
+| 5 | Application management | **Core complete; exports pending** |
 | 6 | Location and rental monitoring | Not started |
 | 7 | Reports and analytics | Not started |
 | 8 | Offline functionality and synchronization | Not started |
@@ -252,6 +252,55 @@ pint                         → passed
 
 Nine importer tests build a synthetic XLSX workbook in a temporary directory and cover the dry run, full import, status derivation, serial and text dates, reused numbers, idempotent re-runs, duplicate merging, missing files, and location/CENRO normalisation. The real workbook was imported separately only after its dry-run report was reviewed.
 
+## Phase 5 — application management
+
+Completed on 2026-12-14.
+
+### Register
+
+`pages::applications.index` is the application register. It lists active records by default at 15 per page and eager-loads status, municipality, barangay, and CENRO.
+
+- **Search** covers application number, occupant, and actual use. SQL wildcard characters in the search term are escaped, so a literal `%` or `_` does not widen the result.
+- **Filters** cover status, municipality, CENRO, source year, records with missing core values, and archive scope (active only, include archived, archived only).
+- **Sorting** covers application date, number, occupant, land area, annual rental, status (by configured status order), and source year, with a direction toggle. Records with a null sort value are ordered last.
+- **State** is URL-bound, so a filtered view survives a reload and can be shared. A single action clears every filter. The layout switches from a table to record cards on small screens.
+- **Empty and loading states** distinguish an empty register from a filter that matched nothing, and the table dims while a Livewire request is in flight.
+
+### Record page
+
+`pages::applications.show` resolves the record by `public_id`, including archived records.
+
+- Displays stored values, the five processing dates, annual rental, permit details, location, and source traceability (`source_year`, `source_sheet`, `source_row`, public ID, version, timestamps).
+- Shows the append-only status history with previous and new status, timestamp, administrator, and per-change remark.
+- Shows administrative notes separately from the source `remarks` column, with an inline form for adding a note.
+- Computes a **needs review** panel from stored data only: date stages that run out of order, source remarks or notes that mention a return, and missing area, rental, municipality, barangay, CENRO, or application date. The panel is advisory; values are never corrected automatically.
+- Exposes edit, archive, and restore actions according to the record's state. Archived records remain viewable and restorable.
+
+### Writes and workflow
+
+- `Services\Applications\ApplicationWriter` creates and updates records in one transaction. Creation writes the first `application_status_logs` row and an `application.created` audit entry with version 1. Updates increment `version`, write `application.updated`, and never modify status history.
+- `Services\Applications\ApplicationWorkflow` handles status changes, notes, archive, and restore. A status change locks the record row, rejects selecting the current status, appends `application_status_logs` with the acting administrator, optionally stores a remark, increments `version`, and writes `application.status_changed`. Notes write `application_remarks` and `application.remark_added`. Archive and restore use the soft-delete flag and write `application.archived` or `application.restored`, so history and notes survive.
+- `Support\ActivityLogger` centralises audit writes with actor, action, subject type and ID, description, IP address, and user agent.
+- The create/edit form is one component for both routes. It validates the required application number and initial status, numeric area and rental, dates, and that the barangay belongs to the selected municipality. Changing the municipality clears a barangay that no longer belongs to it.
+- Application numbers are not globally unique. The form warns when a number is already in use but still allows saving, because reuse across years or sheets can be legitimate.
+
+### Tests and verification
+
+```text
+php artisan test --compact   → 76 passed, 370 assertions
+phpstan analyse              → 0 errors
+pint                         → passed
+npm run build                → assets rebuilt with the register and form utilities
+```
+
+Thirty feature tests cover register authentication, listing, the workspace navigation link, search across all three fields, status/municipality/year/missing-data filters, archive scopes, sorting in both directions, filter reset, and the workflow notice. Record tests cover authentication, full detail rendering, unknown identifiers, archived review, all three data-quality findings, status changes with actor and audit, current-status rejection, status validation, notes, note validation, archive, and restore. Form tests cover rendering, creation with initial history and audit entries, required fields, numeric validation, municipality-scoped barangays, edit prefill, update without rewriting status history, and blocking edits on archived records.
+
+### Deliberately not done yet
+
+- No Excel/PDF export, bulk actions, or document attachments.
+- No dedicated location or rental monitoring views; those belong to Phase 6.
+- No offline editing or sync of application records; that belongs to Phase 8.
+
 ## Inspection findings carried into Phase 2
 
 1. The prototype schema's global unique constraint on `application_number` conflicts with real data.
@@ -264,22 +313,23 @@ Nine importer tests build a synthetic XLSX workbook in a temporary directory and
 
 ## Known limitations and risks
 
-- Authentication, the administrative shell, dashboard analytics, and the initial workbook import exist; application CRUD, reports, and offline/PWA capability do not.
+- Authentication, the administrative shell, dashboard analytics, the application register with detail and workflow pages, and the initial workbook import exist; reports, exports, and offline/PWA capability do not.
 - The dashboard reads stored records only; it has no sync-status widget until Phase 8 and no chart library.
 - No Excel, PDF, charting, or Sanctum dependencies are installed. The importer uses PHP's built-in zip/XML extensions.
 - Location lookup data and workbook records are imported (37 applications, 13 municipalities, 26 barangays, 2 CENROs). The current development database holds the imported register.
 - The `CM` / `CSJ` CENRO mapping is confirmed as CENRO Maasin and CENRO San Juan. All CY 2022–2026 sheets are in scope; CY 2022 is empty in the source.
-- Source rows with date-order inconsistencies and return-related remarks are preserved and flagged; they need manual review during Phase 5.
+- Source rows with date-order inconsistencies and return-related remarks are preserved and surfaced in the record's needs-review panel; they need manual decisions, not automatic correction.
+- Application numbers are not globally unique. The create/edit form warns about reuse but does not block it, because the source contains legitimate reuse across years.
 - Development database uses a blank root password; this is local only.
 - Background Sync support varies by browser; the design requires manual and online-event fallbacks.
 - The workbooks are reference data and are not in version control; the import process is reproducible from the original files and the committed importer.
 
 ## Next steps
 
-1. Begin Phase 5: the application register with search, filters, sorting, pagination, and record detail.
-2. Surface the imported date-order warnings and return-related remarks in the record view so the administrator can resolve them manually.
-3. Keep the importer dry run available for re-verification before any future workbook refresh.
-4. Add the sync-status widget to the dashboard when Phase 8 synchronization exists.
+1. Begin Phase 6: location and rental monitoring, reusing the register's live data.
+2. Keep the importer dry run available for re-verification before any future workbook refresh.
+3. Add the sync-status widget to the dashboard when Phase 8 synchronization exists.
+4. Decide report and export formats (Excel, PDF, print) for Phase 7 and justify any new dependency before installation.
 
 ## Change log
 
@@ -290,3 +340,4 @@ Nine importer tests build a synthetic XLSX workbook in a temporary directory and
 | 2026-12-14 | Phase 3 complete: single-administrator authentication with throttling, session regeneration, audit logging, setup command, institutional guest/app layouts, inline Lucide icon set, database-driven dashboard shell, 32 passing tests. |
 | 2026-12-14 | Phase 4 core complete: status distribution, area/rental totals, missing-data counts, attention list, recent status changes, em-dash empty states, and soft-delete exclusion. CENRO mapping confirmed. 36 passing tests. |
 | 2026-12-14 | Phase 4b complete: dependency-free XLSX importer with dry-run mode; 37 applications imported from CY 2023–2026 (CY 2022 empty), 13 municipalities, 26 barangays, 2 CENROs; one within-year duplicate merged, two reused numbers kept separate; 9 importer tests and 45 passing tests overall. |
+| 2026-12-14 | Phase 5 core complete: application register with URL-bound search, filters, sorting, pagination, and archive scope; record page with status history, notes, and a data-quality review panel; create/edit form with municipality-scoped barangays and duplicate-number warning; transactional writer and workflow services with audit logging; archive/restore. 30 new feature tests, 76 passing tests overall. |

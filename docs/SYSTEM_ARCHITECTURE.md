@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 4 baseline. The framework, database schema, administrator authentication, institutional shell, and dashboard analytics are implemented and tested. Application management, reporting, and offline synchronization are not implemented yet.
+Phase 5 baseline. The framework, database schema, administrator authentication, institutional shell, dashboard analytics, and application management are implemented and tested. Reporting and offline synchronization are not implemented yet.
 
 ## Verified technology stack
 
@@ -117,6 +117,23 @@ The CY 2022–2026 register was loaded with `php artisan foreshore:import --path
 
 Because sheet layouts differ per year (annual rental sits in a different column, and only some sheets have a released-by-PENRO date or a permit-number column), header detection is positional-agnostic. Tests build a synthetic workbook in a temporary directory so the suite does not depend on the real file.
 
+## Application management (implemented)
+
+Phase 5 adds the administrative register and record lifecycle. All four routes are protected by the `auth` middleware inside the normal web session, and all writes are transactional.
+
+| Concern | Implementation |
+|---|---|
+| Register | `pages::applications.index` is a Livewire 4 single-file page. Search, filters, sort field, direction, and archive scope are URL-bound. The query eager-loads status, municipality, barangay, and CENRO, and paginates at 15 records with the query string preserved. |
+| Record page | `pages::applications.show` resolves the record by `public_id`, including soft-deleted records, and displays stored values, processing dates, source trace, notes, and status history. It derives data-quality findings from the stored values only. |
+| Create/edit | `pages::applications.form` serves both routes. Barangay options are scoped to the selected municipality; a duplicate application number produces a warning rather than a validation failure because numbers are not globally unique. |
+| Writes | `Services\Applications\ApplicationWriter` creates and updates records, writes the initial status log on create, increments `version`, and records an audit entry in one transaction. Editing never rewrites status history. |
+| Workflow | `Services\Applications\ApplicationWorkflow` handles status changes, notes, archive, and restore. Status changes lock the record row, reject the current status, append to `application_status_logs`, and increment `version`. |
+| Audit | `Support\ActivityLogger` writes the actor, action, subject type and ID, description, IP address, and user agent to `activity_logs`. |
+
+Status changes remain manual. The imported baseline status is a one-time reading of dated stages; after import, every change is an explicit administrator action. Application notes are stored in `application_remarks`, separate from the source `remarks` column, so imported wording is never overwritten by an administrative note.
+
+Data-quality findings shown on the record page are computed on read: date stages that run out of order, source remarks or notes that mention a return, and missing core values. They are advisory; the record is not modified automatically.
+
 ## Administrator authentication (implemented)
 
 The system supports exactly one administrator account. Authentication is session-based and handled by Livewire single-file components; there is no public registration, password reset route, or seeded default account.
@@ -129,7 +146,7 @@ The system supports exactly one administrator account. Authentication is session
 | Throttling | Manual limiter keyed by normalized email plus client IP: five failed attempts per minute, with the remaining wait reported to the user. |
 | Session handling | Session ID is regenerated after successful authentication; sign-out invalidates the session and regenerates the CSRF token. |
 | Audit trail | `auth.login` and `auth.logout` rows are written to `activity_logs` with the user, IP address, and user agent. |
-| Route protection | `guest` middleware on the sign-in page, `auth` middleware on the dashboard. `redirectGuestsTo('/login')` and `redirectUsersTo('/dashboard')` are configured in `bootstrap/app.php`. |
+| Route protection | `guest` middleware on the sign-in page, `auth` middleware on the dashboard and every application route. `redirectGuestsTo('/login')` and `redirectUsersTo('/dashboard')` are configured in `bootstrap/app.php`. |
 | Layouts | `resources/views/layouts/app.blade.php` (authenticated shell) and `guest.blade.php` (split sign-in screen), resolved through Livewire's `layouts::` namespace. |
 
 Icons are an inline Lucide-path Blade component rather than a JavaScript dependency, so the shell renders without client-side icon libraries. Alpine.js is supplied by Livewire and is limited to local interactions such as the mobile sidebar and password visibility toggle.

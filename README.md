@@ -2,7 +2,7 @@
 
 Offline-first web-based information management system for the Provincial Environment and Natural Resources Office (PENRO), Philippines. It centralizes foreshore lease (FLA) and miscellaneous lease (MLA) application records, manual status tracking, location monitoring, rental monitoring, reporting, and activity auditing.
 
-> **Current status:** Phase 4 dashboard analytics and the CY 2022–2026 workbook import are implemented. The development database contains 37 imported applications (the CY 2022 sheet is empty in the source). The dashboard figures are database aggregates; no sample records are generated.
+> **Current status:** Phase 4 dashboard analytics, the CY 2022–2026 workbook import, and Phase 5 application management are implemented. The development database contains 37 imported applications (the CY 2022 sheet is empty in the source). The register, record pages, forms, and dashboard are database-driven; no sample records are generated.
 
 ## Verified stack
 
@@ -81,6 +81,20 @@ Import rules:
 - The current status is derived from the furthest recorded stage: approved appraisal (or an approved provisional permit date), received by RO, released from PENRO, received by PENRO, otherwise pending. Remarks that mention a return are preserved for manual review rather than changing the status automatically.
 - Municipality, barangay, and CENRO rows are created only from values present in the source. `CM` and `MAASIN` map to CENRO Maasin; `CSJ` and `SAN JUAN` map to CENRO San Juan.
 - Every application keeps `source_year`, `source_sheet`, and `source_row`, plus an initial status-log entry and any source remarks.
+
+## Managing applications
+
+Sign in and open **Applications** in the workspace navigation.
+
+- The register searches application number, occupant, and actual use. It filters by status, municipality, CENRO, source year, archived scope, and records with missing core values. It sorts by application date, number, occupant, area, rental, status, or source year, and paginates at 15 records per page. Filters and sort state are kept in the URL so a view can be shared or reloaded.
+- The record page shows stored values, processing dates, source traceability, administrative notes, and the append-only status history. It also flags date-order inconsistencies, source remarks that mention a return, and missing values for manual review. Nothing is corrected automatically.
+- Status changes are manual. Each change writes an `application_status_logs` row with the previous and new status, the administrator, an optional remark, and a timestamp, then increments the record version. The current status cannot be selected again.
+- Notes are stored separately in `application_remarks` so the original source remarks are preserved.
+- Creating and editing validate the application number, numeric fields, dates, and that the selected barangay belongs to the selected municipality. Application numbers are not globally unique, so the form warns when one is already in use instead of blocking a legitimate reuse.
+- Archive uses soft deletes. History and notes are retained, archived records can be reviewed, and restoring returns the record to the register.
+- Application create, update, status change, note, archive, and restore actions are written to `activity_logs` with the administrator, IP address, and user agent.
+
+Exports, bulk actions, attachment storage, and offline editing are not part of this phase.
 
 ## Documentation
 

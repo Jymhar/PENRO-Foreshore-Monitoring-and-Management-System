@@ -72,6 +72,16 @@
                         <x-icon name="layout-dashboard" :size="18" class="{{ request()->routeIs('dashboard') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
                         <span>Dashboard</span>
                     </a>
+
+                    <a
+                        href="{{ route('applications.index') }}"
+                        wire:navigate
+                        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('applications.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
+                        @if (request()->routeIs('applications.*')) aria-current="page" @endif
+                    >
+                        <x-icon name="file-text" :size="18" class="{{ request()->routeIs('applications.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
+                        <span>Applications</span>
+                    </a>
                 </div>
             </nav>
 

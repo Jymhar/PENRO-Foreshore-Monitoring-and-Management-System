@@ -20,3 +20,19 @@ Route::post('/logout', LogoutController::class)
 Route::livewire('/dashboard', 'pages::dashboard')
     ->middleware('auth')
     ->name('dashboard');
+
+Route::livewire('/applications', 'pages::applications.index')
+    ->middleware('auth')
+    ->name('applications.index');
+
+Route::livewire('/applications/create', 'pages::applications.form')
+    ->middleware('auth')
+    ->name('applications.create');
+
+Route::livewire('/applications/{application}', 'pages::applications.show')
+    ->middleware('auth')
+    ->name('applications.show');
+
+Route::livewire('/applications/{application}/edit', 'pages::applications.form')
+    ->middleware('auth')
+    ->name('applications.edit');
