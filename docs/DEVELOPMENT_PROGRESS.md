@@ -7,9 +7,10 @@ Last updated: 2026-12-14
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Project inspection and initialization | **Complete** |
-| 2 | Database design, migrations, models, seeders | **Schema complete; import pending** |
+| 2 | Database design, migrations, models, seeders | **Schema complete; 37 records imported** |
 | 3 | Authentication and application layout | **Complete** |
 | 4 | Dashboard | **Core complete; sync widget pending Phase 8** |
+| 4b | CY 2022–2026 workbook import | **Complete** |
 | 5 | Application management | Next |
 | 6 | Location and rental monitoring | Not started |
 | 7 | Reports and analytics | Not started |
@@ -188,9 +189,68 @@ Added coverage: database-driven totals, area and rental sums, missing-value coun
 
 ### Deliberately not done yet
 
-- No workbook import. The register is still empty on a fresh installation until verified data is imported.
 - No sync-status widget; it belongs to Phase 8 when synchronization exists.
 - No charts beyond the CSS distribution bars.
+
+## Phase 4b — CY 2022–2026 workbook import
+
+Completed on 2026-12-14.
+
+### Source and scope
+
+The user confirmed that all available calendar-year sheets are in scope. `Summary of Appraisal.xlsx` is the canonical source because it contains every year; the standalone `foreshore report.xlsx` matches its CY 2026 sheet exactly and is used only as a verification copy, so the 2026 rows are not imported twice.
+
+The CY 2022 sheet contains no data rows. CY 2023–2026 produced 38 populated rows, which became **37 applications** after one within-year duplicate was merged. Nothing was fabricated to fill an empty year.
+
+### Importer
+
+`php artisan foreshore:import --path="…xlsx"` reads the workbook directly through a small `WorkbookReader` built on PHP's `zip` and `SimpleXML` extensions. No Composer package was added.
+
+- **Dynamic header mapping.** The appraisal sheets change column order between years (for example, annual rental is column O in 2023/2024, N in 2025, and O in 2026; date terms also differ). The parser reads the header labels and sub-headers instead of assuming fixed columns.
+- **Dates.** Both Excel serial numbers (for example `45292` → `2024-01-01`) and text dates (`01/15/2024`, `08-25-2026`) are converted deterministically. Values that cannot be parsed are left blank and reported.
+- **Numbers.** Commas, currency symbols, and whitespace are stripped before casting; unparseable values stay blank rather than becoming zero.
+- **Duplicate policy.** Rows sharing an application number inside the same sheet are consolidated: missing values are filled from the duplicate, conflicting values are reported, and a remark records the contributing rows. The same number in different years is kept as a separate record because application numbers are not globally unique. `FLA No. 086410-03` (CY 2023/2024) and `FLA No. 086410-09` (CY 2025/2026) are recorded as reused numbers.
+- **Status derivation.** The furthest recorded stage determines the initial status: approved appraisal (or an approved provisional permit date), received by RO, released from PENRO, received by PENRO, otherwise pending. This is a deterministic reading of the dates, not a workflow event. Return-related remarks are preserved but do not change the status automatically.
+- **Lookups.** Only municipalities, barangays, and CENROs present in the source are created. `CM` and `MAASIN` map to CENRO Maasin; `CSJ` and `SAN JUAN` map to CENRO San Juan. Display names are normalised (`STO. NIÑO` → `Sto. Niño`, `ZONE III` → `Zone III`).
+- **Idempotency.** An application is identified by source year, sheet, and application number. Re-running the command skips existing records and does not overwrite manual edits.
+- **Audit trail.** Each new application gets one initial `application_status_logs` entry and an `application_remarks` entry when the source row has remarks. One `activity_logs` row records the import run.
+
+### Dry-run findings reviewed before import
+
+- **Merged duplicate:** CY 2024 `FLA No. 086408-05`, worksheet rows 8 and 15. Row 15 supplied the occupant, actual use, and appraisal date; row 8 supplied the provisional-permit date. No values conflicted.
+- **Reused numbers:** `FLA No. 086410-03` (CY 2023 and 2024) and `FLA No. 086410-09` (CY 2025 and 2026). Both are kept as separate records.
+- **Missing values:** 1 missing land area, 7 missing annual rental, 3 missing application date, 0 missing municipality; 8 records have at least one gap.
+- **Chronology warnings:** 11 source rows have at least one date that precedes an earlier stage (for example, a PENRO receipt date earlier than the application date). These are preserved exactly as supplied and reported, not silently corrected.
+- **Return-related remarks:** 6 rows mention a return or memo. Their statuses follow the dated stage and are flagged for manual review.
+- **CY 2022:** zero rows; reported as an empty sheet.
+
+### Imported snapshot
+
+```text
+Applications             37
+  CY 2023                12
+  CY 2024                 6 (7 rows, 1 duplicate merged)
+  CY 2025                 8
+  CY 2026                11
+Initial status logs      37
+Source remarks           18
+Municipalities           13
+Barangays                26
+CENROs                    2
+Activity log entries      1
+```
+
+Status distribution after import: Pending 1, Received by PENRO 4, Released from PENRO 5, Approved Appraisal 27. Stored totals: 16,293.00 m² of land area and ₱1,066,618.09 of annual rental across the records that carry those values.
+
+### Tests and verification
+
+```text
+php artisan test --compact   → 45 passed, 222 assertions
+phpstan analyse              → 0 errors
+pint                         → passed
+```
+
+Nine importer tests build a synthetic XLSX workbook in a temporary directory and cover the dry run, full import, status derivation, serial and text dates, reused numbers, idempotent re-runs, duplicate merging, missing files, and location/CENRO normalisation. The real workbook was imported separately only after its dry-run report was reviewed.
 
 ## Inspection findings carried into Phase 2
 
@@ -204,21 +264,22 @@ Added coverage: database-driven totals, area and rental sums, missing-value coun
 
 ## Known limitations and risks
 
-- Authentication, the administrative shell, and dashboard analytics exist, but application CRUD, reports, and offline/PWA capability do not.
+- Authentication, the administrative shell, dashboard analytics, and the initial workbook import exist; application CRUD, reports, and offline/PWA capability do not.
 - The dashboard reads stored records only; it has no sync-status widget until Phase 8 and no chart library.
-- No Excel, PDF, charting, or Sanctum dependencies are installed yet.
-- Location lookup data and workbook records are not imported.
-- The `CM` / `CSJ` CENRO mapping is confirmed as CENRO Maasin and CENRO San Juan; the import year range is not yet confirmed.
+- No Excel, PDF, charting, or Sanctum dependencies are installed. The importer uses PHP's built-in zip/XML extensions.
+- Location lookup data and workbook records are imported (37 applications, 13 municipalities, 26 barangays, 2 CENROs). The current development database holds the imported register.
+- The `CM` / `CSJ` CENRO mapping is confirmed as CENRO Maasin and CENRO San Juan. All CY 2022–2026 sheets are in scope; CY 2022 is empty in the source.
+- Source rows with date-order inconsistencies and return-related remarks are preserved and flagged; they need manual review during Phase 5.
 - Development database uses a blank root password; this is local only.
 - Background Sync support varies by browser; the design requires manual and online-event fallbacks.
-- The workbooks are reference data and are not in version control; the import process must be reproducible from the original files.
+- The workbooks are reference data and are not in version control; the import process is reproducible from the original files and the committed importer.
 
 ## Next steps
 
-1. Confirm the import year range (recommendation: all CY 2022–2026 records, deduplicated and source-traced).
-2. Add verified municipality, barangay, and CENRO seed data.
-3. Build the read-only workbook inspection/import dry-run and review its duplicate/unresolved-lookup report.
-4. Begin Phase 5: the application register with search, filters, sorting, pagination, and record detail.
+1. Begin Phase 5: the application register with search, filters, sorting, pagination, and record detail.
+2. Surface the imported date-order warnings and return-related remarks in the record view so the administrator can resolve them manually.
+3. Keep the importer dry run available for re-verification before any future workbook refresh.
+4. Add the sync-status widget to the dashboard when Phase 8 synchronization exists.
 
 ## Change log
 
@@ -228,3 +289,4 @@ Added coverage: database-driven totals, area and rental sums, missing-value coun
 | 2026-12-14 | Phase 2 schema complete: 11 migrations, 11 models, factories, status seeder, 18 passing tests, PHPStan and Pint clean. Workbook import intentionally deferred. |
 | 2026-12-14 | Phase 3 complete: single-administrator authentication with throttling, session regeneration, audit logging, setup command, institutional guest/app layouts, inline Lucide icon set, database-driven dashboard shell, 32 passing tests. |
 | 2026-12-14 | Phase 4 core complete: status distribution, area/rental totals, missing-data counts, attention list, recent status changes, em-dash empty states, and soft-delete exclusion. CENRO mapping confirmed. 36 passing tests. |
+| 2026-12-14 | Phase 4b complete: dependency-free XLSX importer with dry-run mode; 37 applications imported from CY 2023–2026 (CY 2022 empty), 13 municipalities, 26 barangays, 2 CENROs; one within-year duplicate merged, two reused numbers kept separate; 9 importer tests and 45 passing tests overall. |

@@ -2,7 +2,7 @@
 
 Offline-first web-based information management system for the Provincial Environment and Natural Resources Office (PENRO), Philippines. It centralizes foreshore lease (FLA) and miscellaneous lease (MLA) application records, manual status tracking, location monitoring, rental monitoring, reporting, and activity auditing.
 
-> **Current status:** Phase 4 dashboard analytics are implemented: status distribution, land-area and rental totals with missing-value counts, attention list, and recent status changes, all computed from the database. Workbook import is pending confirmation of import scope, so no production data has been imported yet.
+> **Current status:** Phase 4 dashboard analytics and the CY 2022–2026 workbook import are implemented. The development database contains 37 imported applications (the CY 2022 sheet is empty in the source). The dashboard figures are database aggregates; no sample records are generated.
 
 ## Verified stack
 
@@ -63,6 +63,25 @@ The login page shows the `app:create-administrator` hint automatically until an 
 
 `npm run build` downloads the Inter webfont through the Vite font plugin, so the build machine needs network access. Compiled assets in `public/build` are intentionally not committed.
 
+## Importing appraisal records
+
+The importer reads the original `.xlsx` workbooks directly; no spreadsheet package is required. Always preview first:
+
+```bash
+php artisan foreshore:import --path="C:\path\to\Summary of Appraisal.xlsx" --dry-run
+php artisan foreshore:import --path="C:\path\to\Summary of Appraisal.xlsx"
+```
+
+The dry run prints per-sheet row counts, duplicates, reused application numbers, derived statuses, lookup data, missing values, and every date-order warning without writing anything. The import is idempotent: a record is identified by its source year, sheet, and application number, so running the command again skips records that already exist and never overwrites manual edits.
+
+Import rules:
+
+- Rows are merged only within the same sheet when they share an application number; missing values are filled from the duplicate row and conflicting values are reported.
+- The same application number in different years remains a separate record because a number is not globally unique and may represent a new appraisal.
+- The current status is derived from the furthest recorded stage: approved appraisal (or an approved provisional permit date), received by RO, released from PENRO, received by PENRO, otherwise pending. Remarks that mention a return are preserved for manual review rather than changing the status automatically.
+- Municipality, barangay, and CENRO rows are created only from values present in the source. `CM` and `MAASIN` map to CENRO Maasin; `CSJ` and `SAN JUAN` map to CENRO San Juan.
+- Every application keeps `source_year`, `source_sheet`, and `source_row`, plus an initial status-log entry and any source remarks.
+
 ## Documentation
 
 - [Project overview](docs/PROJECT_OVERVIEW.md)
@@ -82,9 +101,26 @@ The login page shows the `app:create-administrator` hint automatically until an 
 
 ## Source records
 
-The schema design is based on these workbooks, inspected during Phase 1:
+The schema and imported records come from these workbooks, inspected during Phase 1:
 
-- `foreshore report.xlsx` — CY 2026 (11 records)
-- `Summary of Appraisal.xlsx` — CY 2022–2026 (approximately 40 populated records)
+- `foreshore report.xlsx` — CY 2026 (11 records). Its 2026 rows are identical to the CY 2026 sheet in the summary workbook, so it is used as a verification copy rather than imported twice.
+- `Summary of Appraisal.xlsx` — separate CY 2022, CY 2023, CY 2024, CY 2025, and CY 2026 sheets. The CY 2022 sheet contains no data rows; the other four sheets produced 38 data rows, which became 37 applications after one within-year duplicate was merged.
 
 The source workbooks are reference data. They are not committed to this repository.
+
+### Imported snapshot
+
+```text
+Applications             37
+  CY 2023                12
+  CY 2024                 6 (7 rows, 1 duplicate merged)
+  CY 2025                 8
+  CY 2026                11
+Initial status logs      37
+Source remarks           18
+Municipalities           13
+Barangays                26
+CENROs                    2
+```
+
+Status distribution after import: Pending 1, Received by PENRO 4, Released from PENRO 5, Approved Appraisal 27. The imported dates include several chronology inconsistencies present in the source, which are listed by the dry run and preserved rather than corrected. Six remarks mention a return; they remain on the record for manual status review.

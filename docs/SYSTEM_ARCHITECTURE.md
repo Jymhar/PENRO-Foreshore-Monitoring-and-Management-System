@@ -83,7 +83,9 @@ Every syncable record carries an integer `version`. A client submits the version
 
 ### 5. Manual status tracking with an append-only history
 
-Application status is selected by the administrator. Status changes write to `application_status_logs`. Dates in the workbook never automatically change the status. The current status is a foreign key on `applications` for fast filtering, while the log preserves the full history.
+Application status is selected by the administrator after import. Status changes write to `application_status_logs`. The current status is a foreign key on `applications` for fast filtering, while the log preserves the full history.
+
+The only automated status assignment is the import baseline: because the workbook has no status column, the importer gives each new record a first status derived from its furthest dated stage (approved appraisal, received by RO, released from PENRO, received by PENRO, otherwise pending) and records one initial log entry. That runs only at creation; re-imports skip existing records, so an administrator's later status changes are never overwritten by workbook dates.
 
 ### 6. Missing values remain null
 
@@ -98,6 +100,22 @@ The application timezone is `Asia/Manila` (`config/app.php`, overridable with `A
 Dashboard metrics and reports are database queries. There are no static sample figures in production views. Development seed data is clearly separated from real records and is never loaded into production.
 
 The Phase 4 dashboard computes its figures with a small set of aggregate queries: totals use `SUM` over non-null columns, missing-value panels use `COUNT` over null columns, the status distribution uses `withCount` on the status relationship, and recent activity reads the append-only status log. No figures are cached in configuration or hardcoded in Blade.
+
+## Workbook import (implemented)
+
+The CY 2022–2026 register was loaded with `php artisan foreshore:import --path="…xlsx" [--dry-run]`. The importer is plain application code; it does not add a spreadsheet dependency.
+
+| Stage | Class | Responsibility |
+|---|---|---|
+| Archive reading | `Support\Foreshore\WorkbookReader` | Opens the `.xlsx` zip and reads worksheet XML with `zip` and `SimpleXML`, returning cell text per sheet. |
+| Sheet parsing | `Support\Foreshore\AppraisalSheetReader` | Detects the year, maps header labels to fields (column order changes by year), parses dates and numbers, returns `AppraisalRow` values plus warnings. |
+| Deduplication | `Support\Foreshore\AppraisalImportService::plan()` | Merges rows sharing a number within one sheet, reports conflicts and cross-year reuse, derives the baseline status, collects lookups and data-quality findings. |
+| Writing | `Support\Foreshore\AppraisalImportService::import()` | Runs in one transaction: creates lookups with `firstOrCreate`, creates missing applications, writes initial status logs, remarks, and one activity-log entry. |
+| Command | `Console\Commands\ImportForeshoreApplications` | Prints the plan, warnings, and result; `--dry-run` stops before writing. |
+
+`AppraisalImportPlan` and `AppraisalImportResult` are typed DTOs so the command only renders and the service only decides. Idempotency is application-level: `(source_year, source_sheet, application_number)` identifies a row, and an existing record is skipped rather than updated, which protects manual edits made after import. The import transaction rolls back completely if a required status is missing.
+
+Because sheet layouts differ per year (annual rental sits in a different column, and only some sheets have a released-by-PENRO date or a permit-number column), header detection is positional-agnostic. Tests build a synthetic workbook in a temporary directory so the suite does not depend on the real file.
 
 ## Administrator authentication (implemented)
 
@@ -132,7 +150,7 @@ Icons are an inline Lucide-path Blade component rather than a JavaScript depende
 
 ```text
 app/
-  Console/Commands/       Setup and maintenance commands (administrator creation)
+  Console/Commands/       Setup, maintenance, and `foreshore:import` commands
   Http/
     Controllers/            Web and API controllers (authentication, exports)
     Requests/               Validated input objects
@@ -143,8 +161,8 @@ app/
     Applications/           Create, update, archive, status transitions
     Reports/                Report queries and export assembly
     Sync/                   Push/pull, conflict detection, idempotency
-    Imports/                Workbook inspection and controlled import
-  Support/                  Value objects, formatters, enums
+  Support/
+    Foreshore/              Workbook reading, row parsing, import planning
 database/
   migrations/               Normalized schema
   seeders/                  Statuses and verified lookups only

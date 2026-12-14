@@ -51,7 +51,7 @@ The system replaces manual Excel-based monitoring of foreshore lease application
 
 ## Source records
 
-Two workbooks were inspected during Phase 1. They are reference data and remain outside version control.
+Two workbooks were inspected during Phase 1 and the summary workbook was imported in Phase 4b. They are reference data and remain outside version control.
 
 ### `foreshore report.xlsx`
 
@@ -59,6 +59,7 @@ Two workbooks were inspected during Phase 1. They are reference data and remain 
 - 11 populated application rows.
 - Includes a `Date Released from PENRO` column that does not appear in earlier years.
 - `WITH APPROVED PROVISIONAL PERMIT` is blank in every populated row.
+- Its CY 2026 rows match the summary workbook's CY 2026 sheet, so it is kept as a verification copy and not imported twice.
 
 ### `Summary of Appraisal.xlsx`
 
@@ -66,7 +67,25 @@ Two workbooks were inspected during Phase 1. They are reference data and remain 
 - CY 2022 is an empty template.
 - CY 2023 and CY 2024 include an additional `PROVISIONAL PERMIT NO.` column.
 - CY 2023–2025 column layout has no `Date Released from PENRO` column.
-- Approximately 40 populated records in total.
+- 38 populated rows: 12 in CY 2023, 7 in CY 2024, 8 in CY 2025, and 11 in CY 2026.
+- After merging the one within-year duplicate, the import created 37 applications.
+
+### Imported register
+
+```text
+Applications             37
+  CY 2023                12
+  CY 2024                 6 (7 rows, 1 duplicate merged)
+  CY 2025                 8
+  CY 2026                11
+Initial status logs      37
+Source remarks           18
+Municipalities           13
+Barangays                26
+CENROs                    2
+```
+
+Derived baseline statuses: Pending 1, Received by PENRO 4, Released from PENRO 5, Approved Appraisal 27. Records that were missing area, rental, or a date were imported with those fields blank and reported by the dry run.
 
 ### Data characteristics that affect the design
 
@@ -80,18 +99,17 @@ Two workbooks were inspected during Phase 1. They are reference data and remain 
 ## Explicit non-goals for the initial release
 
 - Public-facing portals or applicant self-service.
-- Automatic status derivation from dates.
+- Automatic status changes from dates after a record exists. The import assigns one baseline status from the furthest dated stage because the source has no status column; after that, the administrator controls status manually.
 - Fabricated coordinates, parcel boundaries, or map polygons.
 - Multi-office tenancy or role-based permission matrices.
 - Native mobile applications. The PWA is the offline client.
 
-## Assumptions and open questions
+## Decisions and remaining questions
 
-These items must be confirmed before or during Phase 2. No assumption below is treated as official policy until confirmed.
-
-1. **CENRO codes:** `CM` is assumed to mean CENRO Maasin and `CSJ` to mean CENRO San Juan, based on CY 2022–2025 sheets using the full names in the same column position.
-2. **Duplicate application numbers:** the same number may represent a re-appraisal in a later year. Within-year duplicates may be source data errors. The system must preserve all rows and provide duplicate review rather than reject imports.
+1. **CENRO codes:** confirmed — `CM` maps to CENRO Maasin and `CSJ` to CENRO San Juan. The importer applies the mapping and reports unknown values.
+2. **Duplicate application numbers:** within-year duplicates are merged by filling blanks and reporting conflicts; the same number in a later year is kept as a separate record because it may represent a re-appraisal. CY 2024 `FLA No. 086408-05` was merged from rows 8 and 15; `FLA No. 086410-03` (CY 2023/2024) and `FLA No. 086410-09` (CY 2025/2026) are recorded as reused numbers.
 3. **Provisional permit:** the field is modeled as nullable text (date or permit number) so no source information is lost. A separate permit-number field is also retained for years that provide it.
-4. **Municipality/barangay master list:** seed values will come only from the workbooks, not invented geographic data.
-5. **Import scope:** whether all CY 2022–2026 records are to be imported into the production system or only a subset.
-6. **Annual rental semantics:** whether the recorded value is always the approved appraisal amount, and how re-appraisals should be versioned.
+4. **Municipality/barangay master list:** confirmed — lookups are created only from workbook values, not invented geographic data. This produced 13 municipalities and 26 barangays.
+5. **Import scope:** confirmed — all CY 2022–2026 sheets. CY 2022 has no data rows and therefore produced no records.
+6. **Annual rental semantics:** still open — whether the recorded value is always the approved appraisal amount, and how re-appraisals should be versioned.
+7. **Source anomalies:** 11 rows contain at least one date earlier than a preceding stage, and 6 remarks mention a return or memo. These were imported exactly as supplied, flagged in the dry run, and need manual review during Phase 5.

@@ -1,6 +1,6 @@
 # Database Design
 
-> **Status: Implemented in Phase 2.** Migrations, models, factories, and status seeding are in place and covered by tests. Items marked **Open** require confirmation before workbook import. No location records or application records have been seeded.
+> **Status: Implemented in Phase 2; source import completed in Phase 4b.** Migrations, models, factories, and status seeding are in place and covered by tests. The CY 2022–2026 workbook has been imported, creating the location lookups and 37 application records. Seeders still create reference statuses only.
 
 ## Conventions
 
@@ -74,7 +74,7 @@ Decision: **no global unique constraint on `application_number`.** Instead:
 - synchronization idempotency relies only on `public_id`;
 - administrators can merge or annotate suspected duplicates through a controlled workflow (planned).
 
-**Open:** whether a composite business key such as `(application_number, source_year)` should be enforced. It cannot be enforced for the known CY 2024 duplicate without first resolving that anomaly, so it is not part of the initial migration.
+No database-level composite key was added. The importer treats `(source_year, source_sheet, application_number)` as its idempotency key in application code: a row already imported is skipped, while the known CY 2024 duplicate was merged during the dry run before writing. Because a number can legitimately reappear in a later year, cross-year reuse stays as separate records and is reported rather than constrained.
 
 ### Provisional permit
 
@@ -82,7 +82,11 @@ The workbook column mixes blanks, dates, and permit numbers (`R8-028-2023 (PSL)`
 
 ### Status and dates
 
-Status is manual. Imported rows default to `Pending`; no date field is used to derive a status. Status transitions write `application_status_logs` rows.
+Status is manual after import. Status transitions write `application_status_logs` rows, and the administrator selects every subsequent status.
+
+The initial import is the one exception, and it is a baseline rather than ongoing inference. Because the source workbook has no status column, the importer derives each record's first status from its furthest dated stage: approved appraisal (or an approved provisional permit date), received by RO, released from PENRO, received by PENRO, otherwise pending. That derivation runs only when creating a new record and is written as a single status-log entry. Re-running the import skips existing records, so it never overwrites a status the administrator has since set.
+
+The dates themselves remain plain business dates on the application; they do not drive status changes later.
 
 ## `application_statuses`
 
@@ -135,7 +139,7 @@ Observed in source: Tomas Oppus, Macrohon, Malitbog, Hinundayan, Maasin City, Li
 
 `id`, `name` (unique), `code` nullable unique, timestamps. Observed names: Maasin, San Juan. Observed codes: `CM`, `CSJ`.
 
-**Open:** confirm that `CM` = CENRO Maasin and `CSJ` = CENRO San Juan before the importer maps them.
+The mapping is confirmed and applied by the importer: `CM`, `MAASIN`, and `CENRO MAASIN` resolve to CENRO Maasin (code `CM`); `CSJ`, `SAN JUAN`, and `CENRO SAN JUAN` resolve to CENRO San Juan (code `CSJ`). Unrecognised values are reported and leave the CENRO link blank.
 
 ## Audit and synchronization tables
 
@@ -164,16 +168,19 @@ Observed in source: Tomas Oppus, Macrohon, Malitbog, Hinundayan, Maasin City, Li
 - Application has many status logs, remarks, and conflicts.
 - User has many status logs, remarks, activity logs, devices, conflict resolutions.
 
-## Data-quality rules for the future importer
+## Importer data-quality rules
 
-1. Parse dates from both text formats and Excel serial numbers using an explicit converter; never guess an invalid date.
-2. Preserve the original application number string, including prefixes and punctuation.
-3. Trim whitespace and normalize obvious blank strings to `NULL`.
-4. Do not convert blank area/rental to zero.
-5. Record the source sheet and row for every imported record.
-6. Detect duplicate application numbers within the same sheet and across years; write a review report instead of deleting rows.
-7. Resolve municipality/barangay/CENRO by verified match; unresolved values are reported, not invented.
-8. Run the import in a transaction or resumable batches with a dry-run mode.
+Implemented in `app/Support/Foreshore` and exposed as `php artisan foreshore:import`:
+
+1. Dates are converted from Excel serial numbers and from `m/d/Y`, `n/j/Y`, `m-d-Y`, `n-j-Y`, and `Y-m-d` text using an explicit converter; unparseable values stay `NULL` and are reported.
+2. The original application number string is preserved, including prefixes and punctuation.
+3. Whitespace is trimmed and blank strings become `NULL`.
+4. Blank area or rental stays `NULL`; it is never converted to zero.
+5. Every record keeps `source_year`, `source_sheet`, and `source_row`.
+6. Duplicate numbers within one sheet are merged (blanks filled, conflicts reported) and cross-year reuse is reported as separate records; no source row is deleted.
+7. Municipality, barangay, and CENRO values are created only from source text, with the confirmed CENRO mapping; unknown values are reported, not invented.
+8. The import runs in a transaction with a `--dry-run` mode that writes nothing.
+9. Re-running the import is idempotent and does not overwrite manual edits.
 
 ## Phase 2 implementation record
 
@@ -197,11 +204,22 @@ phpstan analyse       → 0 errors
 pint                  → passed
 ```
 
-## Remaining Phase 2 work
+## Phase 4b import record
 
-1. Confirm `CM` / `CSJ` CENRO mapping and the import scope (CY 2022–2026 or a subset).
-2. Add verified municipality, barangay, and CENRO seed data from the workbooks.
-3. Build the read-only workbook inspection/import dry-run with duplicate and unresolved-lookup reporting.
-4. Review the dry-run output with PENRO before any records are imported.
+Completed on 2026-12-14 from `Summary of Appraisal.xlsx` (CY 2022–2026 sheets):
 
-No production data is generated by seeders.
+```text
+Applications             37
+  CY 2023                12
+  CY 2024                 6 (7 rows, 1 duplicate merged)
+  CY 2025                 8
+  CY 2026                11
+Initial status logs      37
+Source remarks           18
+Municipalities           13
+Barangays                26
+CENROs                    2
+Activity log entries      1
+```
+
+CY 2022 is empty in the source, so it produced no records. Lookups and applications exist only because the workbook contained them; seeders still create no operational data.
