@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 3 baseline. The framework, database schema, administrator authentication, and the institutional application shell are implemented and tested. Application management, reporting, and offline synchronization are not implemented yet.
+Phase 4 baseline. The framework, database schema, administrator authentication, institutional shell, and dashboard analytics are implemented and tested. Application management, reporting, and offline synchronization are not implemented yet.
 
 ## Verified technology stack
 
@@ -96,6 +96,8 @@ The application timezone is `Asia/Manila` (`config/app.php`, overridable with `A
 ### 8. No hardcoded analytics
 
 Dashboard metrics and reports are database queries. There are no static sample figures in production views. Development seed data is clearly separated from real records and is never loaded into production.
+
+The Phase 4 dashboard computes its figures with a small set of aggregate queries: totals use `SUM` over non-null columns, missing-value panels use `COUNT` over null columns, the status distribution uses `withCount` on the status relationship, and recent activity reads the append-only status log. No figures are cached in configuration or hardcoded in Blade.
 
 ## Administrator authentication (implemented)
 

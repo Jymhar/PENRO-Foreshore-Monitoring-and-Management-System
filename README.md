@@ -2,7 +2,7 @@
 
 Offline-first web-based information management system for the Provincial Environment and Natural Resources Office (PENRO), Philippines. It centralizes foreshore lease (FLA) and miscellaneous lease (MLA) application records, manual status tracking, location monitoring, rental monitoring, reporting, and activity auditing.
 
-> **Current status:** Phase 3 administrator authentication and the institutional application shell are implemented. The dashboard currently reports only real register totals; application management arrives in Phase 5. Workbook import is pending confirmation of the CENRO code mapping and import scope, so no production data has been imported yet.
+> **Current status:** Phase 4 dashboard analytics are implemented: status distribution, land-area and rental totals with missing-value counts, attention list, and recent status changes, all computed from the database. Workbook import is pending confirmation of import scope, so no production data has been imported yet.
 
 ## Verified stack
 

@@ -27,8 +27,8 @@ The system replaces manual Excel-based monitoring of foreshore lease application
 | Module | Scope | Status |
 |---|---|---|
 | Authentication | Admin login/logout, hashed passwords, sessions, rate limiting, device registration | Login, logout, throttling, and audit logging complete; device registration pending |
-| Dashboard | Live counts, area/rental totals, charts, recent updates, attention list, sync status | Live register counts complete; analytics pending |
-| Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Not started |
+| Dashboard | Live counts, area/rental totals, charts, recent updates, attention list, sync status | Counts, status distribution, area/rental totals with missing-value counts, attention list, recent status changes complete; sync status pending |
+| Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Next |
 | Application tracking | Eight manual statuses, status history, remarks, timestamps | Not started |
 | Location monitoring | Municipality/barangay/CENRO filters, counts, area totals, non-fabricated geographic presentation | Not started |
 | Rental monitoring | Annual rental totals, per-application and per-location summaries, missing-data visibility | Not started |

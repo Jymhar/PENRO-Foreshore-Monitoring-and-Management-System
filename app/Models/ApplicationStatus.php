@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property-read int|null $applications_count
+ */
 #[Fillable(['name', 'description', 'sort_order', 'is_active'])]
 class ApplicationStatus extends Model
 {

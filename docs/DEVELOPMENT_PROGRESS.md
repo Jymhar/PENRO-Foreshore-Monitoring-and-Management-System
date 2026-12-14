@@ -9,8 +9,8 @@ Last updated: 2026-12-14
 | 1 | Project inspection and initialization | **Complete** |
 | 2 | Database design, migrations, models, seeders | **Schema complete; import pending** |
 | 3 | Authentication and application layout | **Complete** |
-| 4 | Dashboard | Next |
-| 5 | Application management | Not started |
+| 4 | Dashboard | **Core complete; sync widget pending Phase 8** |
+| 5 | Application management | Next |
 | 6 | Location and rental monitoring | Not started |
 | 7 | Reports and analytics | Not started |
 | 8 | Offline functionality and synchronization | Not started |
@@ -152,6 +152,46 @@ Coverage added: guest redirects, guest-only sign-in page, unconditional setup hi
 - The dashboard does not yet include charts, area/rental totals, recent updates, attention lists, or sync status. Those belong to Phase 4.
 - No application CRUD, report, or offline capability exists yet.
 
+## Phase 4 — dashboard analytics
+
+Completed on 2026-12-14.
+
+### Figures and panels
+
+Every value is a database query over non-deleted applications; nothing is hardcoded or estimated.
+
+- **Four summary cards:** applications on record, total land area (m²), total annual rental (₱), and the number of records missing area, rental, location, or application date. Area and rental cards show an em dash instead of `0.00` when there are no records, so a blank value is never presented as a measured zero.
+- **Status distribution:** all eight workflow statuses in their configured order, with counts and proportional bars. Statuses with zero records are still listed.
+- **Needs attention:** counts for `Pending`, `On Hold`, and `Returned / For Compliance`, plus a total.
+- **Recent status changes:** the latest six entries from `application_status_logs`, showing the application number, previous and new status, timestamp, and actor when recorded.
+- **Data completeness:** missing land area, annual rental, municipality, and application date counts. Each row reads "Complete" when the count is zero.
+- **Empty register:** until the first record exists, the dashboard shows the installation-readiness checklist and an explicit statement that no sample records are generated.
+
+Soft-deleted applications are excluded from every figure because the queries run through Eloquent's soft-delete scope. The status distribution uses `withCount` on the status relationship and therefore counts only current, non-deleted applications.
+
+### Deliberate implementation choices
+
+- No chart library was installed. Distribution bars are accessible CSS elements, so the dashboard adds no dependency and works offline once the shell is cached. Chart.js remains an option for the reports phase, subject to approval.
+- The dashboard issues a small, fixed number of aggregate queries rather than loading records into memory.
+- "Needs attention" is derived from status names, not dates, consistent with the manual-status rule.
+
+### Tests and verification
+
+```text
+php artisan test --compact   → 36 passed, 143 assertions
+phpstan analyse              → 0 errors
+pint                         → passed
+npm run build                → assets rebuilt with the new utilities
+```
+
+Added coverage: database-driven totals, area and rental sums, missing-value counts per field, all eight statuses listed including empty ones, attention totals, recent status-change rendering with actor, soft-delete exclusion, and the em-dash behaviour on an empty register.
+
+### Deliberately not done yet
+
+- No workbook import. The register is still empty on a fresh installation until verified data is imported.
+- No sync-status widget; it belongs to Phase 8 when synchronization exists.
+- No charts beyond the CSS distribution bars.
+
 ## Inspection findings carried into Phase 2
 
 1. The prototype schema's global unique constraint on `application_number` conflicts with real data.
@@ -164,21 +204,21 @@ Coverage added: guest redirects, guest-only sign-in page, unconditional setup hi
 
 ## Known limitations and risks
 
-- Authentication and the administrative shell exist, but application CRUD, dashboard analytics, reports, and offline/PWA capability do not.
-- The dashboard reports register counts only; it has no charts, totals, or attention list yet.
+- Authentication, the administrative shell, and dashboard analytics exist, but application CRUD, reports, and offline/PWA capability do not.
+- The dashboard reads stored records only; it has no sync-status widget until Phase 8 and no chart library.
 - No Excel, PDF, charting, or Sanctum dependencies are installed yet.
 - Location lookup data and workbook records are not imported.
-- The `CM` / `CSJ` CENRO mapping and import scope remain unconfirmed.
+- The `CM` / `CSJ` CENRO mapping is confirmed as CENRO Maasin and CENRO San Juan; the import year range is not yet confirmed.
 - Development database uses a blank root password; this is local only.
 - Background Sync support varies by browser; the design requires manual and online-event fallbacks.
 - The workbooks are reference data and are not in version control; the import process must be reproducible from the original files.
 
 ## Next steps
 
-1. Confirm `CM` / `CSJ` mapping, duplicate policy, and whether CY 2022–2026 are all in scope.
+1. Confirm the import year range (recommendation: all CY 2022–2026 records, deduplicated and source-traced).
 2. Add verified municipality, barangay, and CENRO seed data.
 3. Build the read-only workbook inspection/import dry-run and review its duplicate/unresolved-lookup report.
-4. Begin Phase 4: dashboard analytics over imported records (status distribution, area and rental totals with missing-value counts, recent activity, attention list).
+4. Begin Phase 5: the application register with search, filters, sorting, pagination, and record detail.
 
 ## Change log
 
@@ -187,3 +227,4 @@ Coverage added: guest redirects, guest-only sign-in page, unconditional setup hi
 | 2026-12-14 | Phase 1 complete: baseline initialized, environment and database verified, documentation created, starter tests passing. |
 | 2026-12-14 | Phase 2 schema complete: 11 migrations, 11 models, factories, status seeder, 18 passing tests, PHPStan and Pint clean. Workbook import intentionally deferred. |
 | 2026-12-14 | Phase 3 complete: single-administrator authentication with throttling, session regeneration, audit logging, setup command, institutional guest/app layouts, inline Lucide icon set, database-driven dashboard shell, 32 passing tests. |
+| 2026-12-14 | Phase 4 core complete: status distribution, area/rental totals, missing-data counts, attention list, recent status changes, em-dash empty states, and soft-delete exclusion. CENRO mapping confirmed. 36 passing tests. |
