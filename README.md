@@ -2,7 +2,7 @@
 
 Offline-first web-based information management system for the Provincial Environment and Natural Resources Office (PENRO), Philippines. It centralizes foreshore lease (FLA) and miscellaneous lease (MLA) application records, manual status tracking, location monitoring, rental monitoring, reporting, and activity auditing.
 
-> **Current status:** Phase 2 schema, models, factories, and status seeding are implemented and tested. Workbook import is pending confirmation of the CENRO code mapping and import scope. No production data has been imported yet.
+> **Current status:** Phase 3 administrator authentication and the institutional application shell are implemented. The dashboard currently reports only real register totals; application management arrives in Phase 5. Workbook import is pending confirmation of the CENRO code mapping and import scope, so no production data has been imported yet.
 
 ## Verified stack
 
@@ -39,7 +39,13 @@ npm install
 npm run build
 ```
 
-4. Start the application:
+4. Create the single administrator account (the command refuses to run if a user already exists):
+
+```bash
+php artisan app:create-administrator
+```
+
+5. Start the application:
 
 ```bash
 php artisan serve
@@ -47,11 +53,15 @@ php artisan serve
 composer run dev
 ```
 
-5. Run the test suite:
+6. Run the test suite:
 
 ```bash
 php artisan test --compact
 ```
+
+The login page shows the `app:create-administrator` hint automatically until an administrator exists. Passwords must be at least 12 characters with mixed case, a number, and a symbol. Sign-in attempts are limited to five per email/IP pair per minute.
+
+`npm run build` downloads the Inter webfont through the Vite font plugin, so the build machine needs network access. Compiled assets in `public/build` are intentionally not committed.
 
 ## Documentation
 

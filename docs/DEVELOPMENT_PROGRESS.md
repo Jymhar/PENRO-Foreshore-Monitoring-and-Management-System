@@ -8,8 +8,8 @@ Last updated: 2026-12-14
 |---|---|---|
 | 1 | Project inspection and initialization | **Complete** |
 | 2 | Database design, migrations, models, seeders | **Schema complete; import pending** |
-| 3 | Authentication and application layout | Next |
-| 4 | Dashboard | Not started |
+| 3 | Authentication and application layout | **Complete** |
+| 4 | Dashboard | Next |
 | 5 | Application management | Not started |
 | 6 | Location and rental monitoring | Not started |
 | 7 | Reports and analytics | Not started |
@@ -106,6 +106,52 @@ The tests cover status seeding, duplicate application numbers, null-versus-zero 
 - No workbook records were imported.
 - No production administrator account was created.
 
+## Phase 3 — administrator authentication and application shell
+
+Completed on 2026-12-14.
+
+### Authentication
+
+- `pages::auth.login` Livewire 4 single-file component performs validation, normalizes the email address, applies a manual rate limiter (five failures per email/IP pair per minute), and authenticates with `Auth::attempt()`.
+- Successful sign-in regenerates the session, records an `auth.login` activity log entry with the IP address and user agent, and redirects to the intended URL or the dashboard.
+- `LogoutController` records `auth.logout`, signs the user out, invalidates the session, and regenerates the CSRF token.
+- `bootstrap/app.php` now redirects guests to `/login` and authenticated users to `/dashboard`.
+- `php artisan app:create-administrator` creates the single administrator after validating name, unique email, and a confirmed 12-character mixed-case password with a number and symbol. It refuses to run when any user already exists.
+- The sign-in screen shows the command hint only while the `users` table is empty.
+
+### Application shell
+
+- `layouts::app` provides the authenticated shell: fixed institutional sidebar, mobile drawer, header with date and online/offline indicator, footer, skip link, and a sign-out form.
+- `layouts::guest` provides the split sign-in layout with the institutional palette and an accessible form.
+- `x-icon` renders an inline Lucide-path SVG set; `x-brand-mark` draws the application mark as SVG. Neither adds a JavaScript dependency.
+- The same mark is supplied as `public/favicon.svg`, `public/favicon.ico`, and `public/apple-touch-icon.png`, and is linked from both layouts.
+- `x-stat-card` is the reusable figure tile used by the dashboard.
+- Tailwind 4 theme tokens in `resources/css/app.css` define the institutional palette, Inter as the sans font, and reduced-motion and `x-cloak` base styles.
+
+### Dashboard shell
+
+- `pages::dashboard` greets the administrator by first name and reports three figures computed from the database: applications on record, municipalities configured, and statuses configured.
+- An installation-readiness panel reports whether the administrator account, the eight statuses, location reference data, and application records exist.
+- The empty register state explicitly states that no sample or placeholder records are generated. No figures are hardcoded.
+
+### Tests and verification
+
+```text
+php artisan test --compact   → 32 passed, 117 assertions
+phpstan analyse              → 0 errors
+pint                         → passed
+npm run build                → manifest and Inter assets produced
+```
+
+Coverage added: guest redirects, guest-only sign-in page, unconditional setup hint removal, successful and failed sign-in, throttling, session invalidation on sign-out, single-administrator guard, weak-password rejection, authenticated dashboard access, database-driven totals, and incomplete-readiness messaging. The two pre-existing starter tests now assert the `/` redirect instead of a 200 response.
+
+### Deliberately not done yet
+
+- No production administrator account exists. The account must be created locally or on the server with the setup command.
+- No password reset flow. The strategy is still undecided because one administrator and possibly no mail server are assumed.
+- The dashboard does not yet include charts, area/rental totals, recent updates, attention lists, or sync status. Those belong to Phase 4.
+- No application CRUD, report, or offline capability exists yet.
+
 ## Inspection findings carried into Phase 2
 
 1. The prototype schema's global unique constraint on `application_number` conflicts with real data.
@@ -118,7 +164,8 @@ The tests cover status seeding, duplicate application numbers, null-versus-zero 
 
 ## Known limitations and risks
 
-- No authentication, administrative UI, application CRUD, dashboard, reports, or offline/PWA capability exists yet.
+- Authentication and the administrative shell exist, but application CRUD, dashboard analytics, reports, and offline/PWA capability do not.
+- The dashboard reports register counts only; it has no charts, totals, or attention list yet.
 - No Excel, PDF, charting, or Sanctum dependencies are installed yet.
 - Location lookup data and workbook records are not imported.
 - The `CM` / `CSJ` CENRO mapping and import scope remain unconfirmed.
@@ -131,7 +178,7 @@ The tests cover status seeding, duplicate application numbers, null-versus-zero 
 1. Confirm `CM` / `CSJ` mapping, duplicate policy, and whether CY 2022–2026 are all in scope.
 2. Add verified municipality, barangay, and CENRO seed data.
 3. Build the read-only workbook inspection/import dry-run and review its duplicate/unresolved-lookup report.
-4. Begin Phase 3: administrator authentication, session security, and the institutional application shell.
+4. Begin Phase 4: dashboard analytics over imported records (status distribution, area and rental totals with missing-value counts, recent activity, attention list).
 
 ## Change log
 
@@ -139,3 +186,4 @@ The tests cover status seeding, duplicate application numbers, null-versus-zero 
 |---|---|
 | 2026-12-14 | Phase 1 complete: baseline initialized, environment and database verified, documentation created, starter tests passing. |
 | 2026-12-14 | Phase 2 schema complete: 11 migrations, 11 models, factories, status seeder, 18 passing tests, PHPStan and Pint clean. Workbook import intentionally deferred. |
+| 2026-12-14 | Phase 3 complete: single-administrator authentication with throttling, session regeneration, audit logging, setup command, institutional guest/app layouts, inline Lucide icon set, database-driven dashboard shell, 32 passing tests. |

@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 2 schema baseline. The framework, database connection, migrations, models, seeders, and test runner are verified. Administrative modules are not implemented yet.
+Phase 3 baseline. The framework, database schema, administrator authentication, and the institutional application shell are implemented and tested. Application management, reporting, and offline synchronization are not implemented yet.
 
 ## Verified technology stack
 
@@ -97,6 +97,23 @@ The application timezone is `Asia/Manila` (`config/app.php`, overridable with `A
 
 Dashboard metrics and reports are database queries. There are no static sample figures in production views. Development seed data is clearly separated from real records and is never loaded into production.
 
+## Administrator authentication (implemented)
+
+The system supports exactly one administrator account. Authentication is session-based and handled by Livewire single-file components; there is no public registration, password reset route, or seeded default account.
+
+| Concern | Implementation |
+|---|---|
+| Account creation | `php artisan app:create-administrator` prompts for name, email, and a confirmed password. The command fails if any user row already exists, so a second account cannot be created through it. |
+| Password storage | Framework `hashed` cast; plaintext passwords are never stored or logged. |
+| Login | `pages::auth.login` Livewire component validates input, normalizes the email, and uses `Auth::attempt()`. |
+| Throttling | Manual limiter keyed by normalized email plus client IP: five failed attempts per minute, with the remaining wait reported to the user. |
+| Session handling | Session ID is regenerated after successful authentication; sign-out invalidates the session and regenerates the CSRF token. |
+| Audit trail | `auth.login` and `auth.logout` rows are written to `activity_logs` with the user, IP address, and user agent. |
+| Route protection | `guest` middleware on the sign-in page, `auth` middleware on the dashboard. `redirectGuestsTo('/login')` and `redirectUsersTo('/dashboard')` are configured in `bootstrap/app.php`. |
+| Layouts | `resources/views/layouts/app.blade.php` (authenticated shell) and `guest.blade.php` (split sign-in screen), resolved through Livewire's `layouts::` namespace. |
+
+Icons are an inline Lucide-path Blade component rather than a JavaScript dependency, so the shell renders without client-side icon libraries. Alpine.js is supplied by Livewire and is limited to local interactions such as the mobile sidebar and password visibility toggle.
+
 ## Security boundaries
 
 - All administrative routes use session authentication and CSRF protection.
@@ -113,11 +130,11 @@ Dashboard metrics and reports are database queries. There are no static sample f
 
 ```text
 app/
+  Console/Commands/       Setup and maintenance commands (administrator creation)
   Http/
-    Controllers/            Web and API controllers
+    Controllers/            Web and API controllers (authentication, exports)
     Requests/               Validated input objects
     Middleware/             Device, rate-limit, and access middleware
-  Livewire/                 Administrator UI components
   Models/                   Eloquent models and relationships
   Policies/                 Record authorization
   Services/
@@ -132,9 +149,9 @@ database/
   factories/                Test data
 resources/
   views/
-    layouts/                Institutional shell (sidebar, header, breadcrumb)
-    components/             Reusable UI primitives
-    livewire/               Component views
+    layouts/                Institutional shell and guest sign-in layout
+    components/             Reusable UI primitives and inline icon set
+    pages/                  Livewire 4 single-file page components
   js/                       PWA registration, IndexedDB, sync client
   css/                      Design tokens and Tailwind entry
 routes/
@@ -153,7 +170,7 @@ tests/
 | Excel export | `maatwebsite/excel` | Required `.xlsx` administrative reports | Not installed |
 | PDF export | `barryvdh/laravel-dompdf` | Server-rendered PDF reports with Laravel support | Not installed |
 | Charts | Chart.js | Required dashboard/report visualizations | Not installed |
-| Icons | Lucide | Consistent institutional icon set | Not installed |
+| Icons | Lucide path data in an inline Blade component | No runtime dependency; icons render server-side | Implemented inline |
 | Offline storage | Native IndexedDB (small wrapper) | Avoids unnecessary dependencies | Not installed |
 | PWA | Custom service worker + manifest | Full control over caching and update behavior | Not installed |
 

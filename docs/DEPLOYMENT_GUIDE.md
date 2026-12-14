@@ -106,7 +106,15 @@ Clear these caches before changing configuration.
 
 ## 4. Administrator account
 
-Create the single administrator through the application's setup command or seed procedure once it is implemented. Do not commit a default password. Do not use `admin@example.com` / `password` outside local tests.
+Create the single administrator with the application's setup command. It is available from Phase 3 onward:
+
+```bash
+php artisan app:create-administrator
+```
+
+The command refuses to run if any user already exists, so it cannot create a second administrator. It prompts for the full name, email address, and a confirmed password of at least 12 characters with mixed case, a number, and a symbol. The password is hashed by the framework and never stored in plaintext.
+
+Do not commit a default password. Do not use `admin@example.com` / `password` outside local tests. If the account must be recreated, revoke the existing row through an audited procedure rather than bypassing the guard.
 
 Password reset strategy must be finalized before go-live. If email is unavailable, define an offline, audited reset procedure.
 
