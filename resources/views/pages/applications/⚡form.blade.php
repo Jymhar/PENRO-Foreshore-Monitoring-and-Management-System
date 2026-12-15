@@ -6,6 +6,7 @@ use App\Models\Barangay;
 use App\Models\Cenro;
 use App\Models\Municipality;
 use App\Models\User;
+use App\Services\Applications\AnnualRentalCalculator;
 use App\Services\Applications\ApplicationWriter;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -34,9 +35,13 @@ class extends Component
 
     public string $totalLandArea = '';
 
+    public string $marketZonalValue = '';
+
+    public string $improvementValue = '';
+
     public string $municipalityId = '';
 
-    public string $barangayId = '';
+    public string $barangayName = '';
 
     public string $cenroId = '';
 
@@ -81,7 +86,7 @@ class extends Component
         }
 
         $record = Application::query()
-            ->with('applicationStatus')
+            ->with(['applicationStatus', 'barangay'])
             ->where('public_id', $application)
             ->firstOrFail();
 
@@ -93,8 +98,10 @@ class extends Component
         $this->actualUse = $record->actual_use ?? '';
         $this->actualOccupant = $record->actual_occupant ?? '';
         $this->totalLandArea = $record->total_land_area !== null ? (string) $record->total_land_area : '';
+        $this->marketZonalValue = $record->market_zonal_value !== null ? (string) $record->market_zonal_value : '';
+        $this->improvementValue = $record->improvement_value !== null ? (string) $record->improvement_value : '';
         $this->municipalityId = $record->municipality_id !== null ? (string) $record->municipality_id : '';
-        $this->barangayId = $record->barangay_id !== null ? (string) $record->barangay_id : '';
+        $this->barangayName = $record->barangay?->name ?? '';
         $this->cenroId = $record->cenro_id !== null ? (string) $record->cenro_id : '';
         $this->dateOfApplication = $record->date_of_application?->format('Y-m-d') ?? '';
         $this->dateReceivedByPenro = $record->date_received_by_penro?->format('Y-m-d') ?? '';
@@ -114,19 +121,47 @@ class extends Component
 
     public function updatedMunicipalityId(): void
     {
-        if ($this->barangayId === '') {
-            return;
-        }
+        $this->barangayName = '';
+    }
 
-        $belongsToMunicipality = $this->municipalityId !== ''
-            && Barangay::query()
-                ->whereKey((int) $this->barangayId)
-                ->where('municipality_id', (int) $this->municipalityId)
-                ->exists();
+    public function updatedTotalLandArea(): void
+    {
+        $this->applyComputedRental();
+    }
 
-        if (! $belongsToMunicipality) {
-            $this->barangayId = '';
+    public function updatedMarketZonalValue(): void
+    {
+        $this->applyComputedRental();
+    }
+
+    public function updatedImprovementValue(): void
+    {
+        $this->applyComputedRental();
+    }
+
+    public function applyComputedRental(): void
+    {
+        $computed = app(AnnualRentalCalculator::class)->compute(
+            $this->totalLandArea,
+            $this->marketZonalValue,
+            $this->improvementValue,
+        );
+
+        if ($computed !== null) {
+            $this->annualRental = $computed;
         }
+    }
+
+    /**
+     * @return array{land_appraisal: string, improvement_appraisal: string, annual_rental: string}|null
+     */
+    public function rentalBreakdown(): ?array
+    {
+        return app(AnnualRentalCalculator::class)->breakdown(
+            $this->totalLandArea,
+            $this->marketZonalValue,
+            $this->improvementValue,
+        );
     }
 
     /**
@@ -140,25 +175,18 @@ class extends Component
             'actualUse' => ['nullable', 'string', 'max:255'],
             'actualOccupant' => ['nullable', 'string', 'max:255'],
             'totalLandArea' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'marketZonalValue' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'improvementValue' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'municipalityId' => ['nullable', 'integer', Rule::exists('municipalities', 'id')],
-            'barangayId' => ['nullable', 'integer', function (string $attribute, mixed $value, \Closure $fail): void {
-                if ($value === null || $value === '') {
+            'barangayName' => ['nullable', 'string', 'max:150', function (string $attribute, mixed $value, \Closure $fail): void {
+                $name = is_string($value) ? trim($value) : '';
+
+                if ($name === '') {
                     return;
                 }
 
                 if ($this->municipalityId === '') {
-                    $fail('Choose a municipality before selecting a barangay.');
-
-                    return;
-                }
-
-                $exists = Barangay::query()
-                    ->whereKey((int) $value)
-                    ->where('municipality_id', (int) $this->municipalityId)
-                    ->exists();
-
-                if (! $exists) {
-                    $fail('The selected barangay does not belong to the selected municipality.');
+                    $fail('Choose a municipality before entering a barangay.');
                 }
             }],
             'cenroId' => ['nullable', 'integer', Rule::exists('cenros', 'id')],
@@ -183,15 +211,24 @@ class extends Component
         return [
             'applicationNumber.required' => 'An application number is required.',
             'applicationStatusId.required' => 'Select the initial status for this application.',
-            'barangayId.integer' => 'Choose a barangay from the list.',
+            'barangayName.max' => 'The barangay name is too long.',
             'annualRental.numeric' => 'Enter the annual rental as a number without a currency symbol.',
             'totalLandArea.numeric' => 'Enter the land area as a number without units.',
+            'marketZonalValue.numeric' => 'Enter the market or zonal value as a number without a currency symbol.',
+            'improvementValue.numeric' => 'Enter the improvement value as a number without a currency symbol.',
         ];
     }
 
-    public function save(ApplicationWriter $writer): void
+    public function save(ApplicationWriter $writer, AnnualRentalCalculator $calculator): void
     {
         $this->validate();
+
+        $computedRental = $calculator->compute($this->totalLandArea, $this->marketZonalValue, $this->improvementValue);
+
+        // Auto-fill when the formula inputs are complete and the rental field was left blank.
+        if ($computedRental !== null && trim($this->annualRental) === '') {
+            $this->annualRental = $computedRental;
+        }
 
         $attributes = [
             'application_number' => trim($this->applicationNumber),
@@ -199,8 +236,10 @@ class extends Component
             'actual_use' => $this->nullableString($this->actualUse),
             'actual_occupant' => $this->nullableString($this->actualOccupant),
             'total_land_area' => $this->nullableNumber($this->totalLandArea),
+            'market_zonal_value' => $this->nullableNumber($this->marketZonalValue),
+            'improvement_value' => $this->nullableNumber($this->improvementValue),
             'municipality_id' => $this->nullableId($this->municipalityId),
-            'barangay_id' => $this->nullableId($this->barangayId),
+            'barangay_id' => $this->resolveBarangayId(),
             'cenro_id' => $this->nullableId($this->cenroId),
             'date_of_application' => $this->nullableString($this->dateOfApplication),
             'date_received_by_penro' => $this->nullableString($this->dateReceivedByPenro),
@@ -249,6 +288,8 @@ class extends Component
                 ->when($this->applicationId !== null, fn ($query) => $query->whereKeyNot($this->applicationId))
                 ->exists();
 
+        $rentalBreakdown = $this->rentalBreakdown();
+
         return [
             'statuses' => ApplicationStatus::query()
                 ->where('is_active', true)
@@ -263,6 +304,8 @@ class extends Component
                 : collect(),
             'cenros' => Cenro::query()->orderBy('name')->get(['id', 'name', 'code']),
             'duplicateExists' => $duplicateExists,
+            'rentalBreakdown' => $rentalBreakdown,
+            'rentalMismatch' => $this->rentalMismatch($rentalBreakdown),
         ];
     }
 
@@ -282,6 +325,52 @@ class extends Component
     {
         return $value === '' ? null : (int) $value;
     }
+    /**
+     * @param  array{land_appraisal: string, improvement_appraisal: string, annual_rental: string}|null  $breakdown
+     */
+    private function rentalMismatch(?array $breakdown): ?string
+    {
+        $entered = trim($this->annualRental);
+
+        if ($breakdown === null || $entered === '' || ! is_numeric($entered)) {
+            return null;
+        }
+
+        $enteredFormatted = number_format(round((float) $entered, 2), 2, '.', '');
+
+        return $enteredFormatted !== $breakdown['annual_rental']
+            ? $breakdown['annual_rental']
+            : null;
+    }
+
+    private function resolveBarangayId(): ?int
+    {
+        $name = $this->nullableString($this->barangayName);
+        $municipalityId = $this->nullableId($this->municipalityId);
+
+        if ($name === null || $municipalityId === null) {
+            return null;
+        }
+
+        $normalized = preg_replace('/\s+/', ' ', $name) ?? $name;
+
+        $existing = Barangay::query()
+            ->where('municipality_id', $municipalityId)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($normalized)])
+            ->first();
+
+        if ($existing !== null) {
+            return $existing->id;
+        }
+
+        $barangay = Barangay::query()->create([
+            'municipality_id' => $municipalityId,
+            'name' => $normalized,
+        ]);
+
+        return $barangay->id;
+    }
+
 };
 ?>
 
@@ -431,13 +520,22 @@ class extends Component
                     </select>
                 </x-field>
 
-                <x-field name="barangayId" label="Barangay">
-                    <select id="barangayId" wire:model="barangayId" class="{{ $selectClasses }}" @disabled($municipalityId === '')>
-                        <option value="">Not recorded</option>
+                <x-field name="barangayName" label="Barangay" hint="Select a suggestion or type a new barangay for the selected municipality.">
+                    <input
+                        id="barangayName"
+                        type="text"
+                        list="barangay-options"
+                        wire:model.blur="barangayName"
+                        class="{{ $inputClasses }}"
+                        placeholder="{{ $municipalityId === '' ? 'Select a municipality first' : 'Type or choose a barangay' }}"
+                        @disabled($municipalityId === '')
+                    />
+
+                    <datalist id="barangay-options">
                         @foreach ($barangays as $barangay)
-                            <option value="{{ $barangay->id }}">{{ $barangay->name }}</option>
+                            <option value="{{ $barangay->name }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </x-field>
 
                 <x-field name="cenroId" label="CENRO">
@@ -449,36 +547,134 @@ class extends Component
                     </select>
                 </x-field>
 
-                <x-field name="totalLandArea" label="Total land area" hint="Square metres. Leave blank when the source has no value.">
+                <x-field name="totalLandArea" label="Total land area" hint="Square metres. Used in the annual rental computation.">
                     <input
                         id="totalLandArea"
                         type="number"
                         step="0.01"
                         min="0"
-                        wire:model="totalLandArea"
+                        wire:model.live.debounce.400ms="totalLandArea"
                         class="{{ $inputClasses }}"
                         placeholder="0.00"
                     />
                 </x-field>
             </div>
+        </section>
 
-            <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                <x-field name="annualRental" label="Annual rental" hint="Philippine pesos. Leave blank when no appraisal amount is recorded.">
+        <section class="rounded-2xl border border-line-200 bg-white p-5 shadow-sm sm:p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-semibold text-penro-900">Appraisal and annual rental</h2>
+                    <p class="mt-1 text-sm text-ink-500">
+                        Enter the appraisal inputs to compute the annual rental. You can still adjust the annual rental manually before saving.
+                    </p>
+                </div>
+
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-parchment-100 text-penro-800 ring-1 ring-inset ring-line-200">
+                    <x-icon name="banknote" :size="18" />
+                </span>
+            </div>
+
+            <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <x-field name="marketZonalValue" label="Market / zonal value" hint="Value per square metre used for land appraisal.">
                     <div class="relative">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-ink-500">₱</span>
 
                         <input
-                            id="annualRental"
+                            id="marketZonalValue"
                             type="number"
                             step="0.01"
                             min="0"
-                            wire:model="annualRental"
+                            wire:model.live.debounce.400ms="marketZonalValue"
                             class="{{ $inputClasses }} pl-7"
                             placeholder="0.00"
                         />
                     </div>
                 </x-field>
 
+                <x-field name="improvementValue" label="Value of improvement" hint="Total improvement value (not per square metre).">
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-ink-500">₱</span>
+
+                        <input
+                            id="improvementValue"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            wire:model.live.debounce.400ms="improvementValue"
+                            class="{{ $inputClasses }} pl-7"
+                            placeholder="0.00"
+                        />
+                    </div>
+                </x-field>
+
+                <x-field name="annualRental" label="Annual rental" hint="Auto-computed when appraisal inputs are complete. You may edit this value.">
+                    <div class="flex gap-2">
+                        <div class="relative flex-1">
+                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-ink-500">₱</span>
+
+                            <input
+                                id="annualRental"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                wire:model.blur="annualRental"
+                                class="{{ $inputClasses }} pl-7"
+                                placeholder="0.00"
+                            />
+                        </div>
+
+                        <button
+                            type="button"
+                            wire:click="applyComputedRental"
+                            class="inline-flex shrink-0 items-center rounded-lg border border-line-300 bg-white px-3 py-2 text-xs font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900"
+                            title="Apply the computed annual rental"
+                        >
+                            Apply
+                        </button>
+                    </div>
+
+                    @if ($rentalMismatch)
+                        <p class="mt-1.5 flex items-start gap-1.5 rounded-lg bg-warning-50 px-2.5 py-2 text-[0.68rem] leading-relaxed text-warning-600">
+                            <x-icon name="alert-circle" :size="13" class="mt-px" />
+                            Entered annual rental differs from the computed value (₱{{ number_format((float) $rentalMismatch, 2) }}). This will be saved as entered.
+                        </p>
+                    @endif
+                </x-field>
+            </div>
+
+            <div class="mt-4 rounded-xl border border-line-200 bg-parchment-50 px-4 py-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Computation</p>
+                        <p class="mt-1 text-[0.72rem] leading-relaxed text-ink-500">
+                            Land appraisal = land area &times; market/zonal value &times; 3%.
+                            Improvement appraisal = improvement value &times; 1%.
+                        </p>
+                    </div>
+
+                    @if ($rentalBreakdown)
+                        <dl class="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
+                            <div>
+                                <dt class="text-ink-500">Land appraisal</dt>
+                                <dd class="font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['land_appraisal'], 2) }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-ink-500">Improvement appraisal</dt>
+                                <dd class="font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['improvement_appraisal'], 2) }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-ink-500">Computed annual rental</dt>
+                                <dd class="font-semibold tabular-nums text-penro-900">₱{{ number_format((float) $rentalBreakdown['annual_rental'], 2) }}</dd>
+                            </div>
+                        </dl>
+                    @else
+                        <p class="text-xs text-ink-500">Enter land area, market/zonal value, and improvement value to see the computed annual rental.</p>
+                    @endif
+                </div>
+            </div>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <x-field name="provisionalPermitNumber" label="Provisional permit number">
                     <input
                         id="provisionalPermitNumber"

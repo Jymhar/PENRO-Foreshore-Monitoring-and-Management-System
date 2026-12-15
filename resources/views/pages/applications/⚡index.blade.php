@@ -4,6 +4,8 @@ use App\Models\Application;
 use App\Models\ApplicationStatus;
 use App\Models\Cenro;
 use App\Models\Municipality;
+use App\Models\User;
+use App\Services\Applications\ApplicationWorkflow;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -35,8 +37,8 @@ class extends Component
     #[Url(as: 'missing', except: false)]
     public bool $missingOnly = false;
 
-    #[Url(except: 'active')]
-    public string $archived = 'active';
+    #[Url(as: 'tab', except: 'active')]
+    public string $tab = 'active';
 
     #[Url(except: 'date')]
     public string $sort = 'date';
@@ -44,11 +46,15 @@ class extends Component
     #[Url(except: 'desc')]
     public string $direction = 'desc';
 
+    public ?int $deletingApplicationId = null;
+
+    public string $deletingApplicationNumber = '';
+
     public function updated(string $property): void
     {
         if (in_array($property, [
             'search', 'status', 'municipality', 'cenro', 'year',
-            'missingOnly', 'archived', 'sort', 'direction',
+            'missingOnly', 'tab', 'sort', 'direction',
         ], true)) {
             $this->resetPage();
         }
@@ -62,16 +68,28 @@ class extends Component
         $this->cenro = '';
         $this->year = '';
         $this->missingOnly = false;
-        $this->archived = 'active';
+        $this->tab = 'active';
         $this->sort = 'date';
         $this->direction = 'desc';
 
         $this->resetPage();
     }
 
-    public function toggleDirection(): void
+    public function sortBy(string $column): void
     {
-        $this->direction = $this->direction === 'asc' ? 'desc' : 'asc';
+        $allowed = ['date', 'number', 'occupant', 'area', 'rental', 'status', 'year'];
+
+        if (! in_array($column, $allowed, true)) {
+            return;
+        }
+
+        if ($this->sort === $column) {
+            $this->direction = $this->direction === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sort = $column;
+            $this->direction = in_array($column, ['date', 'area', 'rental', 'year'], true) ? 'desc' : 'asc';
+        }
+
         $this->resetPage();
     }
 
@@ -83,11 +101,9 @@ class extends Component
         $query = Application::query()
             ->with(['applicationStatus', 'municipality', 'barangay', 'cenro']);
 
-        match ($this->archived) {
-            'include' => $query->withTrashed(),
-            'only' => $query->onlyTrashed(),
-            default => null,
-        };
+        if ($this->tab === 'archived') {
+            $query->onlyTrashed();
+        }
 
         $term = trim($this->search);
 
@@ -156,11 +172,12 @@ class extends Component
             + (int) ($this->municipality !== '')
             + (int) ($this->cenro !== '')
             + (int) ($this->year !== '')
-            + (int) $this->missingOnly
-            + (int) ($this->archived !== 'active');
+            + (int) $this->missingOnly;
 
         return [
             'applications' => $applications,
+            'activeCount' => Application::query()->count(),
+            'archivedCount' => Application::query()->onlyTrashed()->count(),
             'statuses' => ApplicationStatus::query()->orderBy('sort_order')->get(['id', 'name']),
             'municipalities' => Municipality::query()->orderBy('name')->get(['id', 'name']),
             'cenros' => Cenro::query()->orderBy('name')->get(['id', 'name', 'code']),
@@ -172,29 +189,62 @@ class extends Component
             'activeFilterCount' => $activeFilterCount,
         ];
     }
+
+    public function confirmDelete(string $applicationId): void
+    {
+        $application = Application::query()->onlyTrashed()->find($applicationId);
+
+        if (! $application) {
+            session()->flash('status', 'Archived application could not be found.');
+
+            return;
+        }
+
+        $this->deletingApplicationId = (int) $application->getKey();
+        $this->deletingApplicationNumber = $application->application_number;
+    }
+
+    public function cancelDelete(): void
+    {
+        $this->reset('deletingApplicationId', 'deletingApplicationNumber');
+    }
+
+    public function deleteArchivedConfirmed(ApplicationWorkflow $workflow): void
+    {
+        if ($this->deletingApplicationId === null) {
+            return;
+        }
+
+        $application = Application::query()->onlyTrashed()->find($this->deletingApplicationId);
+
+        if (! $application) {
+            $this->cancelDelete();
+            session()->flash('status', 'Archived application could not be found.');
+
+            return;
+        }
+
+        $workflow->deleteArchived($application, $this->actor());
+
+        session()->flash('application_notice', 'Application "'.$application->application_number.'" was permanently deleted.');
+
+        $this->cancelDelete();
+    }
+
+    private function actor(): User
+    {
+        $actor = auth()->user();
+
+        if (! $actor instanceof User) {
+            abort(403);
+        }
+
+        return $actor;
+    }
 };
 ?>
 
 <div class="mx-auto max-w-7xl space-y-5">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <p class="text-[0.62rem] font-semibold uppercase tracking-[0.2em] text-gold-600">Register</p>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-penro-900">Application register</h1>
-            <p class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-500">
-                Search, filter, and open every foreshore and miscellaneous lease application on record.
-            </p>
-        </div>
-
-        <a
-            href="{{ route('applications.create') }}"
-            wire:navigate
-            class="inline-flex items-center gap-2 rounded-xl bg-penro-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-penro-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2"
-        >
-            <x-icon name="plus" :size="16" />
-            New application
-        </a>
-    </div>
-
     @if (session('application_notice'))
         <div class="flex items-start gap-2.5 rounded-xl border border-success-600/20 bg-success-50 px-4 py-3 text-sm text-ink-700" role="status">
             <x-icon name="check-circle" :size="17" class="mt-0.5 text-success-600" />
@@ -202,123 +252,149 @@ class extends Component
         </div>
     @endif
 
-    <section class="rounded-2xl border border-line-200 bg-white p-4 shadow-sm sm:p-5" aria-label="Register filters">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <label class="relative block w-full sm:max-w-md">
-                <span class="sr-only">Search applications</span>
-                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-500">
-                    <x-icon name="search" :size="17" />
-                </span>
-
-                <input
-                    type="search"
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Search application number, occupant, or use"
-                    class="block w-full rounded-xl border border-line-300 bg-parchment-50 py-2.5 pl-10 pr-3 text-sm text-ink-900 shadow-sm outline-none transition placeholder:text-ink-500/70 focus:border-penro-800 focus:bg-white focus:ring-2 focus:ring-penro-800/15"
-                />
-            </label>
-
-            @if ($activeFilterCount > 0)
+    <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line-200" aria-label="Application views">
+            <div class="flex items-center gap-2">
                 <button
                     type="button"
-                    wire:click="resetFilters"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-line-300 bg-white px-3 py-2 text-xs font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900"
+                    wire:click="$set('tab', 'active')"
+                    class="inline-flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold transition {{ $tab === 'active' ? 'border-penro-900 text-penro-900' : 'border-transparent text-ink-500 hover:text-ink-700' }}"
                 >
-                    <x-icon name="x" :size="13" />
-                    Clear filters ({{ $activeFilterCount }})
+                    Active
+                    <span class="rounded-full px-2 py-0.5 text-[0.68rem] {{ $tab === 'active' ? 'bg-penro-900/10 text-penro-900' : 'bg-parchment-100 text-ink-500 ring-1 ring-inset ring-line-200' }}">{{ number_format($activeCount) }}</span>
                 </button>
-            @endif
-        </div>
 
-        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            <label class="block">
-                <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Status</span>
-                <select wire:model.live="status" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
-                    <option value="">All statuses</option>
-                    @foreach ($statuses as $option)
-                        <option value="{{ $option->id }}">{{ $option->name }}</option>
-                    @endforeach
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Municipality</span>
-                <select wire:model.live="municipality" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
-                    <option value="">All municipalities</option>
-                    @foreach ($municipalities as $option)
-                        <option value="{{ $option->id }}">{{ $option->name }}</option>
-                    @endforeach
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">CENRO</span>
-                <select wire:model.live="cenro" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
-                    <option value="">All CENROs</option>
-                    @foreach ($cenros as $option)
-                        <option value="{{ $option->id }}">{{ $option->name }}</option>
-                    @endforeach
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Source year</span>
-                <select wire:model.live="year" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
-                    <option value="">All years</option>
-                    @foreach ($years as $option)
-                        <option value="{{ $option }}">CY {{ $option }}</option>
-                    @endforeach
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Archived</span>
-                <select wire:model.live="archived" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
-                    <option value="active">Active only</option>
-                    <option value="include">Include archived</option>
-                    <option value="only">Archived only</option>
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Sort by</span>
-                <select wire:model.live="sort" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
-                    <option value="date">Application date</option>
-                    <option value="number">Application number</option>
-                    <option value="occupant">Occupant</option>
-                    <option value="area">Land area</option>
-                    <option value="rental">Annual rental</option>
-                    <option value="status">Status</option>
-                    <option value="year">Source year</option>
-                </select>
-            </label>
-
-            <div class="flex items-end gap-2">
                 <button
                     type="button"
-                    wire:click="toggleDirection"
-                    class="inline-flex h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-line-300 bg-white px-3 text-sm font-medium text-ink-600 shadow-sm transition hover:border-penro-800/30 hover:text-penro-900"
-                    title="Toggle sort direction"
+                    wire:click="$set('tab', 'archived')"
+                    class="inline-flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold transition {{ $tab === 'archived' ? 'border-penro-900 text-penro-900' : 'border-transparent text-ink-500 hover:text-ink-700' }}"
                 >
-                    <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="15" />
-                    {{ $direction === 'asc' ? 'Ascending' : 'Descending' }}
+                    <x-icon name="archive" :size="14" />
+                    Archived
+                    <span class="rounded-full px-2 py-0.5 text-[0.68rem] {{ $tab === 'archived' ? 'bg-warning-50 text-warning-600 ring-1 ring-inset ring-warning-600/20' : 'bg-parchment-100 text-ink-500 ring-1 ring-inset ring-line-200' }}">{{ number_format($archivedCount) }}</span>
                 </button>
             </div>
+
+            <a
+                href="{{ route('applications.create') }}"
+                wire:navigate
+                class="mb-1 inline-flex items-center gap-2 rounded-xl bg-penro-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-penro-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2"
+            >
+                <x-icon name="plus" :size="16" />
+                New application
+            </a>
         </div>
 
-        <label class="mt-3 flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-ink-600">
-            <input
-                type="checkbox"
-                wire:model.live="missingOnly"
-                class="h-4 w-4 rounded border-line-300 text-penro-900 accent-penro-900 focus:ring-gold-500"
-            />
-            Only records with missing area, rental, municipality, or application date
-        </label>
-    </section>
+        <section class="rounded-2xl border border-line-200 bg-white p-4 shadow-sm sm:p-5" aria-label="Register filters">
+            <div class="space-y-3">
+                <label class="relative block">
+                    <span class="sr-only">Search applications</span>
+                    <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-500">
+                        <x-icon name="search" :size="16" />
+                    </span>
+
+                    <input
+                        type="search"
+                        wire:model.live.debounce.300ms="search"
+                        placeholder="Search application no., occupant, or use"
+                        class="block w-full rounded-xl border border-line-300 bg-parchment-50 py-2.5 pl-10 pr-3 text-sm text-ink-900 shadow-sm outline-none transition placeholder:text-ink-500/70 focus:border-penro-800 focus:bg-white focus:ring-2 focus:ring-penro-800/15"
+                    />
+                </label>
+
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <label class="block">
+                        <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Status</span>
+                        <select wire:model.live="status" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
+                            <option value="">All statuses</option>
+                            @foreach ($statuses as $option)
+                                <option value="{{ $option->id }}">{{ $option->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <label class="block">
+                        <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Municipality</span>
+                        <select wire:model.live="municipality" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
+                            <option value="">All municipalities</option>
+                            @foreach ($municipalities as $option)
+                                <option value="{{ $option->id }}">{{ $option->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <label class="block">
+                        <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">CENRO</span>
+                        <select wire:model.live="cenro" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
+                            <option value="">All CENROs</option>
+                            @foreach ($cenros as $option)
+                                <option value="{{ $option->id }}">{{ $option->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <div class="flex items-end gap-2">
+                        <label class="block min-w-0 flex-1">
+                            <span class="mb-1 block text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Source year</span>
+                            <select wire:model.live="year" class="block w-full rounded-lg border border-line-300 bg-white px-2.5 py-2 text-sm text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
+                                <option value="">All years</option>
+                                @foreach ($years as $option)
+                                    <option value="{{ $option }}">CY {{ $option }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+
+                        @if ($activeFilterCount > 0)
+                            <button
+                                type="button"
+                                wire:click="resetFilters"
+                                class="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-line-300 bg-white px-3 text-xs font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900"
+                                title="Clear filters"
+                            >
+                                <x-icon name="x" :size="13" />
+                                Clear
+                            </button>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 md:hidden">
+                    <span class="text-[0.68rem] font-medium uppercase tracking-wide text-ink-500">Sort</span>
+                    <select wire:model.live="sort" class="block rounded-lg border border-line-300 bg-white px-2.5 py-1.5 text-xs text-ink-900 shadow-sm outline-none transition focus:border-penro-800 focus:ring-2 focus:ring-penro-800/15">
+                        <option value="date">Application date</option>
+                        <option value="number">Application number</option>
+                        <option value="occupant">Occupant</option>
+                        <option value="area">Land area</option>
+                        <option value="rental">Annual rental</option>
+                        <option value="status">Status</option>
+                        <option value="year">Source year</option>
+                    </select>
+
+                    <button
+                        type="button"
+                        wire:click="sortBy('{{ $sort }}')"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-line-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900"
+                        title="Toggle sort direction"
+                    >
+                        <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="13" />
+                        {{ $direction === 'asc' ? 'Ascending' : 'Descending' }}
+                    </button>
+                </div>
+
+                <label class="flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-ink-600">
+                    <input
+                        type="checkbox"
+                        wire:model.live="missingOnly"
+                        class="h-4 w-4 rounded border-line-300 text-penro-900 accent-penro-900 focus:ring-gold-500"
+                    />
+                    Only records with missing area, rental, municipality, or application date
+                </label>
+            </div>
+        </section>
+    </div>
 
     <div wire:loading.class="opacity-60" class="transition-opacity">
         <section class="overflow-hidden rounded-2xl border border-line-200 bg-white shadow-sm" aria-label="Application records">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 px-4 py-3 sm:px-5">
+            <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-200 px-4 py-3 sm:px-5">
                 <p class="text-xs text-ink-500">
                     @if ($applications->total() === 0)
                         No records to show
@@ -331,10 +407,10 @@ class extends Component
                     @endif
                 </p>
 
-                @if ($archived !== 'active')
+                @if ($tab === 'archived')
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-50 px-2.5 py-1 text-[0.68rem] font-semibold text-warning-600 ring-1 ring-inset ring-warning-600/20">
                         <x-icon name="archive" :size="13" />
-                        Archived records are {{ $archived === 'only' ? 'shown' : 'included' }}
+                        Archived records only
                     </span>
                 @endif
             </div>
@@ -346,13 +422,23 @@ class extends Component
                     </span>
 
                     <h2 class="mt-4 text-sm font-semibold text-penro-900">
-                        {{ $activeFilterCount > 0 ? 'No records match these filters' : 'No applications recorded yet' }}
+                        @if ($activeFilterCount > 0)
+                            No records match these filters
+                        @elseif ($tab === 'archived')
+                            No archived applications
+                        @else
+                            No applications recorded yet
+                        @endif
                     </h2>
 
                     <p class="mt-1.5 max-w-md text-sm leading-relaxed text-ink-500">
-                        {{ $activeFilterCount > 0
-                            ? 'Adjust or clear the filters to see more of the register.'
-                            : 'Create the first application, or import the source appraisal workbook.' }}
+                        @if ($activeFilterCount > 0)
+                            Adjust or clear the filters to see more of the register.
+                        @elseif ($tab === 'archived')
+                            Applications you archive will appear here. You can restore them from the record page.
+                        @else
+                            Create the first application, or import the source appraisal workbook.
+                        @endif
                     </p>
 
                     @if ($activeFilterCount > 0)
@@ -376,39 +462,77 @@ class extends Component
                     @endif
                 </div>
             @else
-                <div class="hidden overflow-x-auto md:block">
+                <div class="hidden md:block">
+                    <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-line-200 text-sm">
                         <thead class="bg-parchment-50 text-left text-[0.62rem] uppercase tracking-[0.12em] text-ink-500">
                             <tr>
-                                <th scope="col" class="px-4 py-3 font-semibold sm:px-5">Application</th>
+                                <th scope="col" class="px-4 py-3 font-semibold sm:px-5">
+                                    <button type="button" wire:click="sortBy('number')" class="inline-flex items-center gap-1.5 transition hover:text-penro-900 {{ $sort === 'number' ? 'text-penro-900' : '' }}">
+                                        <span>Application</span>
+                                        @if ($sort === 'number')
+                                            <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="12" />
+                                        @endif
+                                    </button>
+                                </th>
                                 <th scope="col" class="px-4 py-3 font-semibold">Location</th>
-                                <th scope="col" class="px-4 py-3 text-right font-semibold">Land area</th>
-                                <th scope="col" class="px-4 py-3 text-right font-semibold">Annual rental</th>
-                                <th scope="col" class="px-4 py-3 font-semibold">Status</th>
-                                <th scope="col" class="px-4 py-3 font-semibold">Applied</th>
+                                <th scope="col" class="px-4 py-3 text-right font-semibold">
+                                    <button type="button" wire:click="sortBy('area')" class="inline-flex w-full items-center justify-end gap-1.5 transition hover:text-penro-900 {{ $sort === 'area' ? 'text-penro-900' : '' }}">
+                                        <span>Land area</span>
+                                        @if ($sort === 'area')
+                                            <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="12" />
+                                        @endif
+                                    </button>
+                                </th>
+                                <th scope="col" class="px-4 py-3 text-right font-semibold">
+                                    <button type="button" wire:click="sortBy('rental')" class="inline-flex w-full items-center justify-end gap-1.5 transition hover:text-penro-900 {{ $sort === 'rental' ? 'text-penro-900' : '' }}">
+                                        <span>Annual rental</span>
+                                        @if ($sort === 'rental')
+                                            <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="12" />
+                                        @endif
+                                    </button>
+                                </th>
+                                <th scope="col" class="px-4 py-3 font-semibold">
+                                    <button type="button" wire:click="sortBy('status')" class="inline-flex items-center gap-1.5 transition hover:text-penro-900 {{ $sort === 'status' ? 'text-penro-900' : '' }}">
+                                        <span>Status</span>
+                                        @if ($sort === 'status')
+                                            <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="12" />
+                                        @endif
+                                    </button>
+                                </th>
+                                <th scope="col" class="px-4 py-3 font-semibold">
+                                    <button type="button" wire:click="sortBy('date')" class="inline-flex items-center gap-1.5 transition hover:text-penro-900 {{ $sort === 'date' ? 'text-penro-900' : '' }}">
+                                        <span>Applied</span>
+                                        @if ($sort === 'date')
+                                            <x-icon :name="$direction === 'asc' ? 'arrow-up' : 'arrow-down'" :size="12" />
+                                        @endif
+                                    </button>
+                                </th>
                                 <th scope="col" class="px-4 py-3 text-right font-semibold sm:px-5"><span class="sr-only">Actions</span></th>
                             </tr>
                         </thead>
 
                         <tbody class="divide-y divide-line-200">
                             @foreach ($applications as $application)
-                                <tr wire:key="application-{{ $application->id }}" class="transition hover:bg-parchment-50/70 {{ $application->trashed() ? 'bg-warning-50/40' : '' }}">
+                                <tr wire:key="application-{{ $application->id }}" class="transition hover:bg-parchment-50/70">
                                     <td class="px-4 py-3.5 sm:px-5">
-                                        <a
-                                            href="{{ route('applications.show', $application) }}"
-                                            wire:navigate
-                                            class="font-semibold text-penro-900 underline-offset-2 transition hover:text-penro-700 hover:underline"
-                                        >
-                                            {{ $application->application_number }}
-                                        </a>
+                                        <div class="w-full max-w-[18rem] xl:max-w-[24rem]">
+                                            <a
+                                                href="{{ route('applications.show', $application) }}"
+                                                wire:navigate
+                                                class="font-semibold text-penro-900 underline-offset-2 transition hover:text-penro-700 hover:underline"
+                                            >
+                                                {{ $application->application_number }}
+                                            </a>
 
-                                        <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-500">
-                                            @if ($application->application_type)
-                                                <span class="rounded bg-parchment-100 px-1.5 py-0.5 font-semibold text-ink-600 ring-1 ring-inset ring-line-200">{{ $application->application_type }}</span>
-                                            @endif
+                                            <div class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-500">
+                                                @if ($application->application_type)
+                                                    <span class="shrink-0 rounded bg-parchment-100 px-1.5 py-0.5 font-semibold text-ink-600 ring-1 ring-inset ring-line-200">{{ $application->application_type }}</span>
+                                                @endif
 
-                                            <span>{{ $application->actual_occupant ?? 'No occupant recorded' }}</span>
-                                        </p>
+                                                <span class="block min-w-0 flex-1 truncate" title="{{ $application->actual_occupant ?? 'No occupant recorded' }}">{{ $application->actual_occupant ?? 'No occupant recorded' }}</span>
+                                            </div>
+                                        </div>
                                     </td>
 
                                     <td class="px-4 py-3.5 text-ink-600">
@@ -421,7 +545,7 @@ class extends Component
                                     </td>
 
                                     <td class="px-4 py-3.5 text-right tabular-nums text-ink-700">
-                                        {{ $application->total_land_area !== null ? number_format((float) $application->total_land_area, 2) : '—' }}
+                                        {{ $application->total_land_area !== null ? number_format((float) $application->total_land_area, 2).' m²' : '—' }}
                                     </td>
 
                                     <td class="px-4 py-3.5 text-right tabular-nums text-ink-700">
@@ -437,24 +561,37 @@ class extends Component
                                     </td>
 
                                     <td class="px-4 py-3.5 text-right sm:px-5">
-                                        <a
-                                            href="{{ route('applications.show', $application) }}"
-                                            wire:navigate
-                                            class="inline-flex items-center gap-1 rounded-lg border border-line-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-penro-900 transition hover:border-penro-800/30 hover:bg-parchment-50"
-                                        >
-                                            View
-                                            <x-icon name="arrow-right" :size="12" />
-                                        </a>
+                                        <div class="inline-flex items-center justify-end gap-2">
+                                            <a
+                                                href="{{ route('applications.show', $application) }}"
+                                                wire:navigate
+                                                class="inline-flex items-center gap-1 rounded-lg border border-line-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-penro-900 transition hover:border-penro-800/30 hover:bg-parchment-50"
+                                            >
+                                                View
+                                                <x-icon name="arrow-right" :size="12" />
+                                            </a>
+
+                                            @if ($application->trashed())
+                                                <button
+                                                    type="button"
+                                                    wire:click="confirmDelete('{{ $application->getKey() }}')"
+                                                    class="inline-flex items-center gap-1 rounded-lg border border-danger-600/25 bg-danger-50 px-2.5 py-1.5 text-xs font-semibold text-danger-600 transition hover:border-danger-600 hover:bg-danger-600 hover:text-white"
+                                                >
+                                                    <x-icon name="trash-2" :size="12" />
+                                                    Delete
+                                                </button>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
-                </div>
+                </div></div>
 
                 <ul class="divide-y divide-line-200 md:hidden">
                     @foreach ($applications as $application)
-                        <li wire:key="application-card-{{ $application->id }}" class="p-4 {{ $application->trashed() ? 'bg-warning-50/40' : '' }}">
+                        <li wire:key="application-card-{{ $application->id }}" class="p-4">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <a
@@ -497,24 +634,92 @@ class extends Component
                                 </div>
                             </dl>
 
-                            <a
-                                href="{{ route('applications.show', $application) }}"
-                                wire:navigate
-                                class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-penro-800"
-                            >
-                                Open record
-                                <x-icon name="arrow-right" :size="12" />
-                            </a>
+                            <div class="mt-3 flex items-center justify-between gap-3">
+                                <a
+                                    href="{{ route('applications.show', $application) }}"
+                                    wire:navigate
+                                    class="inline-flex items-center gap-1 text-xs font-semibold text-penro-800"
+                                >
+                                    Open record
+                                    <x-icon name="arrow-right" :size="12" />
+                                </a>
+
+                                @if ($application->trashed())
+                                    <button
+                                        type="button"
+                                        wire:click="confirmDelete('{{ $application->getKey() }}')"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-danger-600/25 bg-danger-50 px-2.5 py-1.5 text-xs font-semibold text-danger-600 transition hover:border-danger-600 hover:bg-danger-600 hover:text-white"
+                                    >
+                                        <x-icon name="trash-2" :size="12" />
+                                        Delete
+                                    </button>
+                                @endif
+                            </div>
                         </li>
                     @endforeach
                 </ul>
+
+
+                @if ($applications->hasPages())
+                    <div class="shrink-0 border-t border-line-200 px-4 py-3 sm:px-5">
+                        {{ $applications->links() }}
+                    </div>
+                @endif
             @endif
         </section>
-
-        @if ($applications->hasPages())
-            <div class="mt-4">
-                {{ $applications->links() }}
-            </div>
-        @endif
     </div>
+
+
+    @if ($deletingApplicationId !== null)
+        <div
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-application-title"
+        >
+            <button
+                type="button"
+                wire:click="cancelDelete"
+                class="absolute inset-0 bg-ink-900/45"
+                aria-label="Close delete confirmation"
+            ></button>
+
+            <div class="relative z-10 w-full max-w-md rounded-2xl border border-line-200 bg-white p-5 shadow-xl sm:p-6">
+                <div class="flex items-start gap-3">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger-50 text-danger-600 ring-1 ring-inset ring-danger-600/20">
+                        <x-icon name="alert-circle" :size="20" />
+                    </span>
+
+                    <div class="min-w-0">
+                        <h2 id="delete-application-title" class="text-base font-semibold text-penro-900">Permanently delete application?</h2>
+                        <p class="mt-1.5 text-sm leading-relaxed text-ink-600">
+                            <span class="font-semibold text-ink-800">{{ $deletingApplicationNumber }}</span> will be permanently deleted. This cannot be undone.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="mt-5 flex items-center justify-end gap-2">
+                    <button
+                        type="button"
+                        wire:click="cancelDelete"
+                        class="inline-flex items-center rounded-xl border border-line-300 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition hover:border-penro-800/30 hover:bg-parchment-50"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        wire:click="deleteArchivedConfirmed"
+                        wire:loading.attr="disabled"
+                        wire:target="deleteArchivedConfirmed"
+                        class="inline-flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-600/90 disabled:cursor-not-allowed disabled:opacity-70"
+                    >
+                        <x-icon name="trash-2" :size="15" />
+                        <span wire:loading.remove wire:target="deleteArchivedConfirmed">Delete permanently</span>
+                        <span wire:loading wire:target="deleteArchivedConfirmed">Deleting?</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

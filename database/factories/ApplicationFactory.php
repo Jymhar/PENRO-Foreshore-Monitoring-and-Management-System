@@ -31,6 +31,8 @@ class ApplicationFactory extends Factory
             ]),
             'actual_occupant' => fake()->name(),
             'total_land_area' => fake()->randomFloat(2, 10, 5000),
+            'market_zonal_value' => null,
+            'improvement_value' => null,
             'barangay_id' => null,
             'municipality_id' => null,
             'cenro_id' => null,

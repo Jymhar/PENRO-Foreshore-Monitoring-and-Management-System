@@ -111,4 +111,30 @@ final class ApplicationWorkflow
             );
         });
     }
+
+    public function deleteArchived(Application $application, User $actor): void
+    {
+        DB::transaction(function () use ($application, $actor): void {
+            $record = Application::query()
+                ->withTrashed()
+                ->lockForUpdate()
+                ->whereKey($application->getKey())
+                ->firstOrFail();
+
+            if (! $record->trashed()) {
+                throw ValidationException::withMessages([
+                    'application' => 'Only archived applications can be deleted permanently.',
+                ]);
+            }
+
+            $this->activityLogger->log(
+                'application.deleted',
+                $record,
+                "Application {$record->application_number} was permanently deleted.",
+                $actor,
+            );
+
+            $record->forceDelete();
+        });
+    }
 }

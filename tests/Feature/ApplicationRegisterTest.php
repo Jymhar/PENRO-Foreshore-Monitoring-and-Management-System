@@ -150,7 +150,7 @@ it('filters records with missing core values', function () {
         ->assertDontSee($complete->application_number);
 });
 
-it('separates active and archived records', function () {
+it('separates active and archived records with tabs', function () {
     $active = Application::factory()->for($this->pending, 'applicationStatus')->create([
         'application_number' => 'FLA No. 000020-01',
     ]);
@@ -168,14 +168,10 @@ it('separates active and archived records', function () {
         ->assertDontSee($archived->application_number);
 
     Livewire::test('pages::applications.index')
-        ->set('archived', 'only')
+        ->set('tab', 'archived')
         ->assertSee($archived->application_number)
-        ->assertDontSee($active->application_number);
-
-    Livewire::test('pages::applications.index')
-        ->set('archived', 'include')
-        ->assertSee($active->application_number)
-        ->assertSee($archived->application_number);
+        ->assertDontSee($active->application_number)
+        ->assertSee('Archived');
 });
 
 it('sorts records by the selected column and direction', function () {
@@ -215,12 +211,69 @@ it('clears every filter at once', function () {
         ->set('status', (string) $this->pending->id)
         ->set('year', '2025')
         ->set('missingOnly', true)
-        ->set('archived', 'only')
+        ->set('tab', 'archived')
         ->call('resetFilters')
         ->assertSet('search', '')
         ->assertSet('status', '')
         ->assertSet('year', '')
         ->assertSet('missingOnly', false)
-        ->assertSet('archived', 'active')
+        ->assertSet('tab', 'active')
         ->assertSee('FLA No. 000030-01');
+});
+
+it('permanently deletes an archived application from the archived tab', function () {
+    $active = Application::factory()->for($this->pending, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 000030-01',
+    ]);
+
+    $archived = Application::factory()->for($this->pending, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 000030-02',
+    ]);
+
+    $archived->delete();
+
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.index')
+        ->set('tab', 'archived')
+        ->assertSee('Delete')
+        ->call('confirmDelete', $archived->getKey())
+        ->assertSet('deletingApplicationId', $archived->id)
+        ->assertSee('Permanently delete application?')
+        ->call('deleteArchivedConfirmed')
+        ->assertHasNoErrors()
+        ->assertSet('deletingApplicationId', null)
+        ->assertSee('was permanently deleted.');
+
+    $this->assertDatabaseMissing('applications', [
+        'id' => $archived->id,
+    ]);
+
+    $this->assertDatabaseHas('applications', [
+        'id' => $active->id,
+        'deleted_at' => null,
+    ]);
+
+    $this->assertDatabaseHas('activity_logs', [
+        'action' => 'application.deleted',
+        'subject_id' => $archived->id,
+        'user_id' => $this->administrator->id,
+    ]);
+});
+
+it('does not permanently delete an active application from the register action', function () {
+    $active = Application::factory()->for($this->pending, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 000040-01',
+    ]);
+
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.index')
+        ->call('confirmDelete', $active->getKey())
+        ->assertSet('deletingApplicationId', null);
+
+    $this->assertDatabaseHas('applications', [
+        'id' => $active->id,
+        'deleted_at' => null,
+    ]);
 });

@@ -3,6 +3,7 @@
 use App\Models\Application;
 use App\Models\ApplicationStatus;
 use App\Models\User;
+use App\Services\Applications\AnnualRentalCalculator;
 use App\Services\Applications\ApplicationWorkflow;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -108,6 +109,11 @@ class extends Component
             'chronologyIssues' => $this->chronologyIssues($record),
             'returnFlags' => $this->returnFlags($record),
             'missingFields' => $this->missingFields($record),
+            'rentalBreakdown' => app(AnnualRentalCalculator::class)->breakdown(
+                $record->total_land_area !== null ? (string) $record->total_land_area : null,
+                $record->market_zonal_value !== null ? (string) $record->market_zonal_value : null,
+                $record->improvement_value !== null ? (string) $record->improvement_value : null,
+            ),
         ];
     }
 
@@ -429,10 +435,43 @@ class extends Component
                     </div>
 
                     <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-ink-500">Market / zonal value</dt>
+                        <dd class="mt-1 tabular-nums text-ink-900">{{ $record->market_zonal_value !== null ? '₱'.number_format((float) $record->market_zonal_value, 2) : '—' }}</dd>
+                    </div>
+
+                    <div>
+                        <dt class="text-xs font-medium uppercase tracking-wide text-ink-500">Value of improvement</dt>
+                        <dd class="mt-1 tabular-nums text-ink-900">{{ $record->improvement_value !== null ? '₱'.number_format((float) $record->improvement_value, 2) : '—' }}</dd>
+                    </div>
+
+                    <div>
                         <dt class="text-xs font-medium uppercase tracking-wide text-ink-500">Annual rental</dt>
                         <dd class="mt-1 tabular-nums text-ink-900">{{ $record->annual_rental !== null ? '₱'.number_format((float) $record->annual_rental, 2) : '—' }}</dd>
                     </div>
                 </dl>
+
+                @if ($rentalBreakdown)
+                    <div class="mt-5 rounded-xl border border-line-200 bg-parchment-50 px-4 py-3">
+                        <p class="text-[0.68rem] font-semibold uppercase tracking-wide text-ink-500">Rental computation</p>
+
+                        <dl class="mt-2 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3">
+                            <div>
+                                <dt class="text-ink-500">Land appraisal (area &times; market/zonal &times; 3%)</dt>
+                                <dd class="mt-0.5 font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['land_appraisal'], 2) }}</dd>
+                            </div>
+
+                            <div>
+                                <dt class="text-ink-500">Improvement appraisal (improvement &times; 1%)</dt>
+                                <dd class="mt-0.5 font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['improvement_appraisal'], 2) }}</dd>
+                            </div>
+
+                            <div>
+                                <dt class="text-ink-500">Computed annual rental</dt>
+                                <dd class="mt-0.5 font-semibold tabular-nums text-penro-900">₱{{ number_format((float) $rentalBreakdown['annual_rental'], 2) }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                @endif
 
                 <div class="mt-6 border-t border-line-200 pt-5">
                     <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-500">Processing dates</h3>

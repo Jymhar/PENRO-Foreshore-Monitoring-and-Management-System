@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'actual_use',
     'actual_occupant',
     'total_land_area',
+    'market_zonal_value',
+    'improvement_value',
     'barangay_id',
     'municipality_id',
     'cenro_id',
@@ -48,6 +50,8 @@ class Application extends Model
     {
         return [
             'total_land_area' => 'decimal:2',
+            'market_zonal_value' => 'decimal:2',
+            'improvement_value' => 'decimal:2',
             'annual_rental' => 'decimal:2',
             'date_of_application' => 'date',
             'date_received_by_penro' => 'date',

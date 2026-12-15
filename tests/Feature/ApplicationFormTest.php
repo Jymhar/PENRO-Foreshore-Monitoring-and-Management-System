@@ -42,7 +42,7 @@ it('creates an application with an initial status history entry', function () {
         ->set('actualUse', 'Commercial Beach Resort')
         ->set('totalLandArea', '120.50')
         ->set('municipalityId', (string) $this->municipality->id)
-        ->set('barangayId', (string) $this->barangay->id)
+        ->set('barangayName', $this->barangay->name)
         ->set('cenroId', (string) $this->cenro->id)
         ->set('dateOfApplication', '2026-01-15')
         ->set('annualRental', '5000.00')
@@ -85,6 +85,44 @@ it('creates an application with an initial status history entry', function () {
     ]);
 });
 
+it('computes annual rental from land area, market zonal value, and total improvement value', function () {
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.form')
+        ->set('applicationNumber', 'FLA No. 555555-01')
+        ->set('totalLandArea', '100')
+        ->set('marketZonalValue', '500')
+        ->set('improvementValue', '20000')
+        ->assertSet('annualRental', '1700.00')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $application = Application::query()->where('application_number', 'FLA No. 555555-01')->sole();
+
+    expect($application->market_zonal_value)->toBe('500.00')
+        ->and($application->improvement_value)->toBe('20000.00')
+        ->and($application->annual_rental)->toBe('1700.00');
+});
+
+it('allows a manual annual rental override and still stores appraisal inputs', function () {
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.form')
+        ->set('applicationNumber', 'FLA No. 555555-02')
+        ->set('totalLandArea', '100')
+        ->set('marketZonalValue', '500')
+        ->set('improvementValue', '20000')
+        ->set('annualRental', '1800.00')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $application = Application::query()->where('application_number', 'FLA No. 555555-02')->sole();
+
+    expect($application->market_zonal_value)->toBe('500.00')
+        ->and($application->improvement_value)->toBe('20000.00')
+        ->and($application->annual_rental)->toBe('1800.00');
+});
+
 it('validates the required application number and status', function () {
     $this->actingAs($this->administrator);
 
@@ -102,39 +140,59 @@ it('rejects numeric fields that are not numbers', function () {
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 123456-01')
         ->set('totalLandArea', 'one hundred')
+        ->set('marketZonalValue', 'bad')
+        ->set('improvementValue', 'bad')
         ->set('annualRental', 'free')
         ->call('save')
-        ->assertHasErrors(['totalLandArea', 'annualRental']);
+        ->assertHasErrors(['totalLandArea', 'marketZonalValue', 'improvementValue', 'annualRental']);
 
     expect(Application::query()->count())->toBe(0);
 });
 
-it('requires the barangay to belong to the selected municipality', function () {
-    $otherMunicipality = Municipality::factory()->create(['name' => 'San Juan']);
-    $foreignBarangay = Barangay::factory()->for($otherMunicipality)->create(['name' => 'Cabalian']);
-
+it('requires a municipality before entering a barangay name', function () {
     $this->actingAs($this->administrator);
 
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 654321-01')
-        ->set('municipalityId', (string) $this->municipality->id)
-        ->set('barangayId', (string) $foreignBarangay->id)
+        ->set('barangayName', 'Tunga-tunga')
         ->call('save')
-        ->assertHasErrors('barangayId');
+        ->assertHasErrors('barangayName');
 
     expect(Application::query()->count())->toBe(0);
 });
 
-it('clears a barangay that does not belong to a newly selected municipality', function () {
+it('clears the barangay name when the municipality changes', function () {
     $otherMunicipality = Municipality::factory()->create(['name' => 'San Juan']);
 
     $this->actingAs($this->administrator);
 
     Livewire::test('pages::applications.form')
         ->set('municipalityId', (string) $this->municipality->id)
-        ->set('barangayId', (string) $this->barangay->id)
+        ->set('barangayName', $this->barangay->name)
         ->set('municipalityId', (string) $otherMunicipality->id)
-        ->assertSet('barangayId', '');
+        ->assertSet('barangayName', '');
+});
+
+it('creates a new barangay on save when the typed name does not exist in the selected municipality', function () {
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.form')
+        ->set('applicationNumber', 'FLA No. 700001-01')
+        ->set('municipalityId', (string) $this->municipality->id)
+        ->set('barangayName', 'Bagong Barangay')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $application = Application::query()->where('application_number', 'FLA No. 700001-01')->sole();
+
+    expect($application->barangay?->name)->toBe('Bagong Barangay')
+        ->and($application->barangay?->municipality_id)->toBe($this->municipality->id);
+
+    $this->assertDatabaseHas('barangays', [
+        'municipality_id' => $this->municipality->id,
+        'name' => 'Bagong Barangay',
+    ]);
 });
 
 it('renders the edit form with the stored record', function () {
