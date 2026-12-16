@@ -21,6 +21,14 @@ Route::livewire('/dashboard', 'pages::dashboard')
     ->middleware('auth')
     ->name('dashboard');
 
+Route::livewire('/location', 'pages::location.index')
+    ->middleware('auth')
+    ->name('location.index');
+
+Route::livewire('/rental', 'pages::rental.index')
+    ->middleware('auth')
+    ->name('rental.index');
+
 Route::livewire('/applications', 'pages::applications.index')
     ->middleware('auth')
     ->name('applications.index');

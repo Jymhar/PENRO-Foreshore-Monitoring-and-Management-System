@@ -82,6 +82,26 @@
                         <x-icon name="file-text" :size="18" class="{{ request()->routeIs('applications.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
                         <span>Applications</span>
                     </a>
+
+                    <a
+                        href="{{ route('location.index') }}"
+                        wire:navigate
+                        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('location.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
+                        @if (request()->routeIs('location.*')) aria-current="page" @endif
+                    >
+                        <x-icon name="map-pin" :size="18" class="{{ request()->routeIs('location.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
+                        <span>Location</span>
+                    </a>
+
+                    <a
+                        href="{{ route('rental.index') }}"
+                        wire:navigate
+                        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('rental.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
+                        @if (request()->routeIs('rental.*')) aria-current="page" @endif
+                    >
+                        <x-icon name="banknote" :size="18" class="{{ request()->routeIs('rental.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
+                        <span>Rental</span>
+                    </a>
                 </div>
             </nav>
 
