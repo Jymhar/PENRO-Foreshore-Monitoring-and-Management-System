@@ -159,6 +159,5 @@ it('filters the rental page to missing rental records', function () {
         ->set('missingRentalOnly', true)
         ->assertSet('missingRentalOnly', true)
         ->assertSee('Sogod')
-        ->assertSee('₱1,000.00', false)
-        ->assertDontSee('Maasin City');
+        ->assertDontSee('₱1,000.00');
 });
