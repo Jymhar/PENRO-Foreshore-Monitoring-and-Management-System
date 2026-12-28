@@ -91,6 +91,21 @@ class extends Component
         session()->flash('application_notice', 'Application restored.');
     }
 
+    public function deleteArchived(ApplicationWorkflow $workflow): void
+    {
+        $record = $this->record();
+
+        if (! $record->trashed()) {
+            return;
+        }
+
+        $workflow->deleteArchived($record, $this->actor());
+
+        session()->flash('application_notice', 'Application "'.$record->application_number.'" was permanently deleted.');
+
+        $this->redirect(route('applications.index', ['tab' => 'archived']), navigate: true);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -290,6 +305,16 @@ class extends Component
                     <x-icon name="rotate-ccw" :size="15" />
                     Restore record
                 </button>
+
+                <button
+                    type="button"
+                    wire:click="deleteArchived"
+                    wire:confirm="Permanently delete this application? This cannot be undone."
+                    class="inline-flex items-center gap-2 rounded-xl border border-danger-600/25 bg-white px-3.5 py-2 text-sm font-semibold text-danger-600 shadow-sm transition hover:bg-danger-50"
+                >
+                    <x-icon name="trash" :size="15" />
+                    Delete permanently
+                </button>
             @endunless
         </div>
     </div>
@@ -301,7 +326,7 @@ class extends Component
         </div>
     @endif
 
-    <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Record summary">
+    <section class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Record summary">
         <x-stat-card
             label="Total land area"
             :value="$record->total_land_area !== null ? number_format((float) $record->total_land_area, 2) : '—'"

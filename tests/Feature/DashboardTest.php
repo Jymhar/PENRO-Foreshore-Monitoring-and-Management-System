@@ -35,6 +35,7 @@ it('shows register totals from the database instead of hardcoded values', functi
         'total_land_area' => 100.50,
         'annual_rental' => 1000.00,
         'date_of_application' => '2026-01-15',
+        'date_received_by_penro' => null,
     ]);
 
     Application::factory()->withoutRental()->create([
@@ -52,7 +53,7 @@ it('shows register totals from the database instead of hardcoded values', functi
         ->assertSeeInOrder(['Total annual rental', '₱1,000.00'])
         ->assertSeeInOrder(['Records with missing data', '1'])
         ->assertSee('From 1 record')
-        ->assertSee('Status distribution')
+        ->assertSee('Application status distribution')
         ->assertSee('1 record needs attention.')
         ->assertDontSee('The register is empty');
 });
@@ -65,39 +66,55 @@ it('lists every workflow status in the distribution, including empty ones', func
     $response = $this->actingAs($this->administrator)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('Status distribution');
+        ->assertSee('Application status distribution');
 
     foreach (ApplicationStatus::query()->pluck('name') as $statusName) {
         $response->assertSee($statusName);
     }
 });
 
-it('counts incomplete records per field without treating blanks as zero', function () {
+it('links status distribution rows to the filtered register', function () {
     $pending = ApplicationStatus::query()->where('name', 'Pending')->sole();
+    $completed = ApplicationStatus::query()->where('name', 'Completed')->sole();
+
+    Application::factory()->create(['application_status_id' => $pending->id]);
+
+    $response = $this->actingAs($this->administrator)
+        ->get(route('dashboard'))
+        ->assertOk();
+
+    $response->assertSee('tab=active&amp;status='.(string) $pending->id, false);
+    $response->assertSee('tab=active&amp;status='.(string) $completed->id, false);
+    $response->assertSee('View pending applications', false);
+});
+
+it('shows no attention items when a record is complete and received', function () {
+    $received = ApplicationStatus::query()->where('name', 'Received by PENRO')->sole();
     $municipality = Municipality::factory()->create();
 
     Application::factory()->create([
-        'application_status_id' => $pending->id,
+        'application_status_id' => $received->id,
         'municipality_id' => $municipality->id,
         'total_land_area' => 250.00,
         'annual_rental' => 5000.00,
         'date_of_application' => '2026-02-01',
+        'date_received_by_penro' => '2026-02-05',
     ]);
 
     $this->actingAs($this->administrator)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('All records have area, rental, location, and a date')
-        ->assertSee('Data completeness')
-        ->assertSee('Complete');
+        ->assertSeeInOrder(['Records with missing data', '0'])
+        ->assertSee('No records currently need attention.');
 });
 
-it('shows the latest status changes with their application number', function () {
+it('shows recent application activity with status and occupant', function () {
     $pending = ApplicationStatus::query()->where('name', 'Pending')->sole();
     $received = ApplicationStatus::query()->where('name', 'Received by PENRO')->sole();
 
     $application = Application::factory()->create([
         'application_number' => 'FLA No. 2026-000123',
+        'actual_occupant' => 'Juan Dela Cruz',
         'application_status_id' => $received->id,
     ]);
 
@@ -112,16 +129,20 @@ it('shows the latest status changes with their application number', function () 
     $this->actingAs($this->administrator)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('Recent status changes')
+        ->assertSee('Recent application activity')
         ->assertSee('FLA No. 2026-000123')
-        ->assertSee('Received by PENRO')
-        ->assertSee('Maria Santos');
+        ->assertSee('Juan Dela Cruz')
+        ->assertSee('Received by PENRO');
 });
 
 it('excludes soft-deleted applications from dashboard totals', function () {
     $pending = ApplicationStatus::query()->where('name', 'Pending')->sole();
 
-    Application::factory()->create(['application_status_id' => $pending->id]);
+    Application::factory()->create([
+        'application_status_id' => $pending->id,
+        'date_received_by_penro' => null,
+        'date_of_application' => '2026-01-01',
+    ]);
     Application::factory()->create(['application_status_id' => $pending->id])->delete();
 
     $this->actingAs($this->administrator)

@@ -70,6 +70,13 @@ final class RentalMonitoringService
             ->selectRaw('COALESCE(SUM(annual_rental), 0) as rental_total')
             ->first();
 
+        $unassignedCenro = (clone $query)
+            ->whereNull('cenro_id')
+            ->selectRaw('COUNT(*) as application_count')
+            ->selectRaw('SUM(CASE WHEN annual_rental IS NULL THEN 1 ELSE 0 END) as missing_rental_count')
+            ->selectRaw('COALESCE(SUM(annual_rental), 0) as rental_total')
+            ->first();
+
         $rows = Municipality::query()
             ->orderBy('name')
             ->get(['id', 'name'])
@@ -88,7 +95,7 @@ final class RentalMonitoringService
             })
             ->all();
 
-        if ($unassigned !== null && ((int) $unassigned->application_count > 0 || $missingRentalOnly)) {
+        if ($unassigned !== null && (int) $unassigned->application_count > 0) {
             $unassignedCount = (int) $unassigned->application_count;
             $unassignedMissingRental = (int) $unassigned->missing_rental_count;
 
@@ -98,6 +105,20 @@ final class RentalMonitoringService
                 'application_count' => $unassignedCount,
                 'rental_total' => $this->rentalTotal($unassignedCount, $unassignedMissingRental, $unassigned->rental_total),
                 'missing_rental_count' => $unassignedMissingRental,
+            ];
+        }
+
+        if ($unassignedCenro !== null && (int) $unassignedCenro->application_count > 0) {
+            $unassignedCenroCount = (int) $unassignedCenro->application_count;
+            $unassignedCenroMissingRental = (int) $unassignedCenro->missing_rental_count;
+
+            $cenroRows[] = [
+                'id' => null,
+                'name' => 'CENRO not recorded',
+                'code' => null,
+                'application_count' => $unassignedCenroCount,
+                'rental_total' => $this->rentalTotal($unassignedCenroCount, $unassignedCenroMissingRental, $unassignedCenro->rental_total),
+                'missing_rental_count' => $unassignedCenroMissingRental,
             ];
         }
 

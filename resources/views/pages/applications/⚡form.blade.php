@@ -15,368 +15,373 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new
-#[Layout('layouts::app')]
-#[Title('Application form')]
-class extends Component
-{
-    #[Locked]
-    public ?int $applicationId = null;
-
-    #[Locked]
-    public bool $editing = false;
-
-    public string $applicationNumber = '';
-
-    public string $applicationType = 'FLA';
-
-    public string $actualUse = '';
-
-    public string $actualOccupant = '';
-
-    public string $totalLandArea = '';
-
-    public string $marketZonalValue = '';
-
-    public string $improvementValue = '';
-
-    public string $municipalityId = '';
-
-    public string $barangayName = '';
-
-    public string $cenroId = '';
-
-    public string $dateOfApplication = '';
-
-    public string $dateReceivedByPenro = '';
-
-    public string $dateReleasedByPenro = '';
-
-    public string $dateReceivedByRo = '';
-
-    public string $dateApprovedAppraisal = '';
-
-    public string $approvedProvisionalPermit = '';
-
-    public string $provisionalPermitNumber = '';
-
-    public string $annualRental = '';
-
-    public string $applicationStatusId = '';
-
-    public string $remarks = '';
-
-    public string $currentStatusName = '';
-
-    public ?int $sourceYear = null;
-
-    public ?string $sourceSheet = null;
-
-    public ?int $sourceRow = null;
-
-    public ?string $publicId = null;
-
-    public function mount(?string $application = null): void
+    #[Layout('layouts::app')]
+    #[Title('Application form')]
+    class extends Component
     {
-        if ($application === null) {
-            $this->applicationStatusId = (string) ApplicationStatus::query()
-                ->where('name', 'Pending')
-                ->value('id');
+        #[Locked]
+        public ?int $applicationId = null;
 
-            return;
+        #[Locked]
+        public bool $editing = false;
+
+        public string $applicationNumber = '';
+
+        public string $applicationType = 'FLA';
+
+        public string $actualUse = '';
+
+        public string $actualOccupant = '';
+
+        public string $totalLandArea = '';
+
+        public string $marketZonalValue = '';
+
+        public string $improvementValue = '';
+
+        public string $municipalityId = '';
+
+        public string $barangayName = '';
+
+        public string $cenroId = '';
+
+        public string $dateOfApplication = '';
+
+        public string $dateReceivedByPenro = '';
+
+        public string $dateReleasedByPenro = '';
+
+        public string $dateReceivedByRo = '';
+
+        public string $dateApprovedAppraisal = '';
+
+        public string $approvedProvisionalPermit = '';
+
+        public string $provisionalPermitNumber = '';
+
+        public string $annualRental = '';
+
+        public string $applicationStatusId = '';
+
+        public string $remarks = '';
+
+        public string $currentStatusName = '';
+
+        public string $sourceYear = '';
+
+        public ?string $sourceSheet = null;
+
+        public ?int $sourceRow = null;
+
+        public ?string $publicId = null;
+
+        public function mount(?string $application = null): void
+        {
+            if ($application === null) {
+                $this->applicationStatusId = (string) ApplicationStatus::query()
+                    ->where('name', 'Pending')
+                    ->value('id');
+
+                return;
+            }
+
+            $record = Application::query()
+                ->with(['applicationStatus', 'barangay'])
+                ->where('public_id', $application)
+                ->firstOrFail();
+
+            $this->editing = true;
+            $this->applicationId = $record->id;
+            $this->publicId = $record->public_id;
+            $this->applicationNumber = $record->application_number;
+            $this->applicationType = $record->application_type ?? '';
+            $this->actualUse = $record->actual_use ?? '';
+            $this->actualOccupant = $record->actual_occupant ?? '';
+            $this->totalLandArea = $record->total_land_area !== null ? (string) $record->total_land_area : '';
+            $this->marketZonalValue = $record->market_zonal_value !== null ? (string) $record->market_zonal_value : '';
+            $this->improvementValue = $record->improvement_value !== null ? (string) $record->improvement_value : '';
+            $this->municipalityId = $record->municipality_id !== null ? (string) $record->municipality_id : '';
+            $this->barangayName = $record->barangay?->name ?? '';
+            $this->cenroId = $record->cenro_id !== null ? (string) $record->cenro_id : '';
+            $this->dateOfApplication = $record->date_of_application?->format('Y-m-d') ?? '';
+            $this->dateReceivedByPenro = $record->date_received_by_penro?->format('Y-m-d') ?? '';
+            $this->dateReleasedByPenro = $record->date_released_by_penro?->format('Y-m-d') ?? '';
+            $this->dateReceivedByRo = $record->date_received_by_ro?->format('Y-m-d') ?? '';
+            $this->dateApprovedAppraisal = $record->date_approved_appraisal?->format('Y-m-d') ?? '';
+            $this->approvedProvisionalPermit = $record->approved_provisional_permit ?? '';
+            $this->provisionalPermitNumber = $record->provisional_permit_number ?? '';
+            $this->annualRental = $record->annual_rental !== null ? (string) $record->annual_rental : '';
+            $this->applicationStatusId = (string) $record->application_status_id;
+            $this->currentStatusName = $record->applicationStatus?->name ?? 'Unknown status';
+            $this->remarks = $record->remarks ?? '';
+            $this->sourceYear = $record->source_year !== null ? (string) $record->source_year : '';
+            $this->sourceSheet = $record->source_sheet;
+            $this->sourceRow = $record->source_row;
         }
 
-        $record = Application::query()
-            ->with(['applicationStatus', 'barangay'])
-            ->where('public_id', $application)
-            ->firstOrFail();
-
-        $this->editing = true;
-        $this->applicationId = $record->id;
-        $this->publicId = $record->public_id;
-        $this->applicationNumber = $record->application_number;
-        $this->applicationType = $record->application_type ?? '';
-        $this->actualUse = $record->actual_use ?? '';
-        $this->actualOccupant = $record->actual_occupant ?? '';
-        $this->totalLandArea = $record->total_land_area !== null ? (string) $record->total_land_area : '';
-        $this->marketZonalValue = $record->market_zonal_value !== null ? (string) $record->market_zonal_value : '';
-        $this->improvementValue = $record->improvement_value !== null ? (string) $record->improvement_value : '';
-        $this->municipalityId = $record->municipality_id !== null ? (string) $record->municipality_id : '';
-        $this->barangayName = $record->barangay?->name ?? '';
-        $this->cenroId = $record->cenro_id !== null ? (string) $record->cenro_id : '';
-        $this->dateOfApplication = $record->date_of_application?->format('Y-m-d') ?? '';
-        $this->dateReceivedByPenro = $record->date_received_by_penro?->format('Y-m-d') ?? '';
-        $this->dateReleasedByPenro = $record->date_released_by_penro?->format('Y-m-d') ?? '';
-        $this->dateReceivedByRo = $record->date_received_by_ro?->format('Y-m-d') ?? '';
-        $this->dateApprovedAppraisal = $record->date_approved_appraisal?->format('Y-m-d') ?? '';
-        $this->approvedProvisionalPermit = $record->approved_provisional_permit ?? '';
-        $this->provisionalPermitNumber = $record->provisional_permit_number ?? '';
-        $this->annualRental = $record->annual_rental !== null ? (string) $record->annual_rental : '';
-        $this->applicationStatusId = (string) $record->application_status_id;
-        $this->currentStatusName = $record->applicationStatus?->name ?? 'Unknown status';
-        $this->remarks = $record->remarks ?? '';
-        $this->sourceYear = $record->source_year;
-        $this->sourceSheet = $record->source_sheet;
-        $this->sourceRow = $record->source_row;
-    }
-
-    public function updatedMunicipalityId(): void
-    {
-        $this->barangayName = '';
-    }
-
-    public function updatedTotalLandArea(): void
-    {
-        $this->applyComputedRental();
-    }
-
-    public function updatedMarketZonalValue(): void
-    {
-        $this->applyComputedRental();
-    }
-
-    public function updatedImprovementValue(): void
-    {
-        $this->applyComputedRental();
-    }
-
-    public function applyComputedRental(): void
-    {
-        $computed = app(AnnualRentalCalculator::class)->compute(
-            $this->totalLandArea,
-            $this->marketZonalValue,
-            $this->improvementValue,
-        );
-
-        if ($computed !== null) {
-            $this->annualRental = $computed;
-        }
-    }
-
-    /**
-     * @return array{land_appraisal: string, improvement_appraisal: string, annual_rental: string}|null
-     */
-    public function rentalBreakdown(): ?array
-    {
-        return app(AnnualRentalCalculator::class)->breakdown(
-            $this->totalLandArea,
-            $this->marketZonalValue,
-            $this->improvementValue,
-        );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function rules(): array
-    {
-        return [
-            'applicationNumber' => ['required', 'string', 'max:100'],
-            'applicationType' => ['nullable', 'string', Rule::in(['FLA', 'MLA'])],
-            'actualUse' => ['nullable', 'string', 'max:255'],
-            'actualOccupant' => ['nullable', 'string', 'max:255'],
-            'totalLandArea' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
-            'marketZonalValue' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
-            'improvementValue' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
-            'municipalityId' => ['nullable', 'integer', Rule::exists('municipalities', 'id')],
-            'barangayName' => ['nullable', 'string', 'max:150', function (string $attribute, mixed $value, \Closure $fail): void {
-                $name = is_string($value) ? trim($value) : '';
-
-                if ($name === '') {
-                    return;
-                }
-
-                if ($this->municipalityId === '') {
-                    $fail('Choose a municipality before entering a barangay.');
-                }
-            }],
-            'cenroId' => ['nullable', 'integer', Rule::exists('cenros', 'id')],
-            'dateOfApplication' => ['nullable', 'date'],
-            'dateReceivedByPenro' => ['nullable', 'date'],
-            'dateReleasedByPenro' => ['nullable', 'date'],
-            'dateReceivedByRo' => ['nullable', 'date'],
-            'dateApprovedAppraisal' => ['nullable', 'date'],
-            'approvedProvisionalPermit' => ['nullable', 'string', 'max:255'],
-            'provisionalPermitNumber' => ['nullable', 'string', 'max:100'],
-            'annualRental' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
-            'applicationStatusId' => ['required', 'integer', Rule::exists('application_statuses', 'id')],
-            'remarks' => ['nullable', 'string', 'max:65535'],
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [
-            'applicationNumber.required' => 'An application number is required.',
-            'applicationStatusId.required' => 'Select the initial status for this application.',
-            'barangayName.max' => 'The barangay name is too long.',
-            'annualRental.numeric' => 'Enter the annual rental as a number without a currency symbol.',
-            'totalLandArea.numeric' => 'Enter the land area as a number without units.',
-            'marketZonalValue.numeric' => 'Enter the market or zonal value as a number without a currency symbol.',
-            'improvementValue.numeric' => 'Enter the improvement value as a number without a currency symbol.',
-        ];
-    }
-
-    public function save(ApplicationWriter $writer, AnnualRentalCalculator $calculator): void
-    {
-        $this->validate();
-
-        $computedRental = $calculator->compute($this->totalLandArea, $this->marketZonalValue, $this->improvementValue);
-
-        // Auto-fill when the formula inputs are complete and the rental field was left blank.
-        if ($computedRental !== null && trim($this->annualRental) === '') {
-            $this->annualRental = $computedRental;
+        public function updatedMunicipalityId(): void
+        {
+            $this->barangayName = '';
         }
 
-        $attributes = [
-            'application_number' => trim($this->applicationNumber),
-            'application_type' => $this->applicationType !== '' ? $this->applicationType : null,
-            'actual_use' => $this->nullableString($this->actualUse),
-            'actual_occupant' => $this->nullableString($this->actualOccupant),
-            'total_land_area' => $this->nullableNumber($this->totalLandArea),
-            'market_zonal_value' => $this->nullableNumber($this->marketZonalValue),
-            'improvement_value' => $this->nullableNumber($this->improvementValue),
-            'municipality_id' => $this->nullableId($this->municipalityId),
-            'barangay_id' => $this->resolveBarangayId(),
-            'cenro_id' => $this->nullableId($this->cenroId),
-            'date_of_application' => $this->nullableString($this->dateOfApplication),
-            'date_received_by_penro' => $this->nullableString($this->dateReceivedByPenro),
-            'date_released_by_penro' => $this->nullableString($this->dateReleasedByPenro),
-            'date_received_by_ro' => $this->nullableString($this->dateReceivedByRo),
-            'date_approved_appraisal' => $this->nullableString($this->dateApprovedAppraisal),
-            'approved_provisional_permit' => $this->nullableString($this->approvedProvisionalPermit),
-            'provisional_permit_number' => $this->nullableString($this->provisionalPermitNumber),
-            'annual_rental' => $this->nullableNumber($this->annualRental),
-            'remarks' => $this->nullableString($this->remarks),
-        ];
+        public function updatedTotalLandArea(): void
+        {
+            $this->applyComputedRental();
+        }
 
-        $actor = auth()->user();
+        public function updatedMarketZonalValue(): void
+        {
+            $this->applyComputedRental();
+        }
 
-        abort_unless($actor instanceof User, 403);
+        public function updatedImprovementValue(): void
+        {
+            $this->applyComputedRental();
+        }
 
-        if ($this->editing) {
-            $application = Application::query()->findOrFail($this->applicationId);
+        public function applyComputedRental(): void
+        {
+            $computed = app(AnnualRentalCalculator::class)->compute(
+                $this->totalLandArea,
+                $this->marketZonalValue,
+                $this->improvementValue,
+            );
 
-            $writer->update($application, $attributes, $actor);
+            if ($computed !== null) {
+                $this->annualRental = $computed;
+            }
+        }
 
-            session()->flash('application_notice', 'Application updated.');
+        /**
+         * @return array{land_appraisal: string, improvement_appraisal: string, annual_rental: string}|null
+         */
+        public function rentalBreakdown(): ?array
+        {
+            return app(AnnualRentalCalculator::class)->breakdown(
+                $this->totalLandArea,
+                $this->marketZonalValue,
+                $this->improvementValue,
+            );
+        }
+
+        /**
+         * @return array<string, mixed>
+         */
+        public function rules(): array
+        {
+            return [
+                'applicationNumber' => ['required', 'string', 'max:100'],
+                'applicationType' => ['nullable', 'string', Rule::in(['FLA', 'MLA'])],
+                'actualUse' => ['nullable', 'string', 'max:255'],
+                'actualOccupant' => ['nullable', 'string', 'max:255'],
+                'totalLandArea' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+                'marketZonalValue' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+                'improvementValue' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+                'municipalityId' => ['nullable', 'integer', Rule::exists('municipalities', 'id')],
+                'barangayName' => ['nullable', 'string', 'max:150', function (string $attribute, mixed $value, \Closure $fail): void {
+                    $name = is_string($value) ? trim($value) : '';
+
+                    if ($name === '') {
+                        return;
+                    }
+
+                    if ($this->municipalityId === '') {
+                        $fail('Choose a municipality before entering a barangay.');
+                    }
+                }],
+                'cenroId' => ['nullable', 'integer', Rule::exists('cenros', 'id')],
+                'dateOfApplication' => ['nullable', 'date'],
+                'dateReceivedByPenro' => ['nullable', 'date'],
+                'dateReleasedByPenro' => ['nullable', 'date'],
+                'dateReceivedByRo' => ['nullable', 'date'],
+                'dateApprovedAppraisal' => ['nullable', 'date'],
+                'approvedProvisionalPermit' => ['nullable', 'string', 'max:255'],
+                'provisionalPermitNumber' => ['nullable', 'string', 'max:100'],
+                'annualRental' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+                'applicationStatusId' => ['required', 'integer', Rule::exists('application_statuses', 'id')],
+                'sourceYear' => ['required', 'integer', 'min:1900', 'max:2100'],
+                'remarks' => ['nullable', 'string', 'max:65535'],
+            ];
+        }
+
+        /**
+         * @return array<string, string>
+         */
+        public function messages(): array
+        {
+            return [
+                'applicationNumber.required' => 'An application number is required.',
+                'applicationStatusId.required' => 'Select the initial status for this application.',
+                'barangayName.max' => 'The barangay name is too long.',
+                'annualRental.numeric' => 'Enter the annual rental as a number without a currency symbol.',
+                'totalLandArea.numeric' => 'Enter the land area as a number without units.',
+                'marketZonalValue.numeric' => 'Enter the market or zonal value as a number without a currency symbol.',
+                'improvementValue.numeric' => 'Enter the improvement value as a number without a currency symbol.',
+                'sourceYear.required' => 'Enter the source year for this application.',
+                'sourceYear.integer' => 'Enter the source year as a four-digit number.',
+                'sourceYear.min' => 'The source year must be 1900 or later.',
+                'sourceYear.max' => 'The source year must be 2100 or earlier.',
+            ];
+        }
+
+        public function save(ApplicationWriter $writer, AnnualRentalCalculator $calculator): void
+        {
+            $this->validate();
+
+            $computedRental = $calculator->compute($this->totalLandArea, $this->marketZonalValue, $this->improvementValue);
+
+            // Auto-fill when the formula inputs are complete and the rental field was left blank.
+            if ($computedRental !== null && trim($this->annualRental) === '') {
+                $this->annualRental = $computedRental;
+            }
+
+            $attributes = [
+                'application_number' => trim($this->applicationNumber),
+                'application_type' => $this->applicationType !== '' ? $this->applicationType : null,
+                'actual_use' => $this->nullableString($this->actualUse),
+                'actual_occupant' => $this->nullableString($this->actualOccupant),
+                'total_land_area' => $this->nullableNumber($this->totalLandArea),
+                'market_zonal_value' => $this->nullableNumber($this->marketZonalValue),
+                'improvement_value' => $this->nullableNumber($this->improvementValue),
+                'municipality_id' => $this->nullableId($this->municipalityId),
+                'barangay_id' => $this->resolveBarangayId(),
+                'cenro_id' => $this->nullableId($this->cenroId),
+                'date_of_application' => $this->nullableString($this->dateOfApplication),
+                'date_received_by_penro' => $this->nullableString($this->dateReceivedByPenro),
+                'date_released_by_penro' => $this->nullableString($this->dateReleasedByPenro),
+                'date_received_by_ro' => $this->nullableString($this->dateReceivedByRo),
+                'date_approved_appraisal' => $this->nullableString($this->dateApprovedAppraisal),
+                'approved_provisional_permit' => $this->nullableString($this->approvedProvisionalPermit),
+                'provisional_permit_number' => $this->nullableString($this->provisionalPermitNumber),
+                'annual_rental' => $this->nullableNumber($this->annualRental),
+                'source_year' => (int) $this->sourceYear,
+                'remarks' => $this->nullableString($this->remarks),
+            ];
+
+            $actor = auth()->user();
+
+            abort_unless($actor instanceof User, 403);
+
+            if ($this->editing) {
+                $application = Application::query()->findOrFail($this->applicationId);
+
+                $writer->update($application, $attributes, $actor);
+
+                session()->flash('application_notice', 'Application updated.');
+
+                $this->redirect(route('applications.show', $application), navigate: true);
+
+                return;
+            }
+
+            $attributes['application_status_id'] = (int) $this->applicationStatusId;
+
+            $application = $writer->create($attributes, $actor);
+
+            session()->flash('application_notice', 'Application created.');
 
             $this->redirect(route('applications.show', $application), navigate: true);
-
-            return;
         }
 
-        $attributes['application_status_id'] = (int) $this->applicationStatusId;
-
-        $application = $writer->create($attributes, $actor);
-
-        session()->flash('application_notice', 'Application created.');
-
-        $this->redirect(route('applications.show', $application), navigate: true);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function with(): array
-    {
-        $duplicateExists = trim($this->applicationNumber) !== ''
-            && Application::query()
+        /**
+         * @return array<string, mixed>
+         */
+        public function with(): array
+        {
+            $duplicateExists = trim($this->applicationNumber) !== ''
+                && Application::query()
                 ->where('application_number', trim($this->applicationNumber))
-                ->when($this->applicationId !== null, fn ($query) => $query->whereKeyNot($this->applicationId))
+                ->when($this->applicationId !== null, fn($query) => $query->whereKeyNot($this->applicationId))
                 ->exists();
 
-        $rentalBreakdown = $this->rentalBreakdown();
+            $rentalBreakdown = $this->rentalBreakdown();
 
-        return [
-            'statuses' => ApplicationStatus::query()
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->get(['id', 'name']),
-            'municipalities' => Municipality::query()->orderBy('name')->get(['id', 'name']),
-            'barangays' => $this->municipalityId !== ''
-                ? Barangay::query()
+            return [
+                'statuses' => ApplicationStatus::query()
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->get(['id', 'name']),
+                'municipalities' => Municipality::query()->orderBy('name')->get(['id', 'name']),
+                'barangays' => $this->municipalityId !== ''
+                    ? Barangay::query()
                     ->where('municipality_id', (int) $this->municipalityId)
                     ->orderBy('name')
                     ->get(['id', 'name'])
-                : collect(),
-            'cenros' => Cenro::query()->orderBy('name')->get(['id', 'name', 'code']),
-            'duplicateExists' => $duplicateExists,
-            'rentalBreakdown' => $rentalBreakdown,
-            'rentalMismatch' => $this->rentalMismatch($rentalBreakdown),
-        ];
-    }
-
-    private function nullableString(string $value): ?string
-    {
-        $trimmed = trim($value);
-
-        return $trimmed === '' ? null : $trimmed;
-    }
-
-    private function nullableNumber(string $value): ?string
-    {
-        return trim($value) === '' ? null : trim($value);
-    }
-
-    private function nullableId(string $value): ?int
-    {
-        return $value === '' ? null : (int) $value;
-    }
-    /**
-     * @param  array{land_appraisal: string, improvement_appraisal: string, annual_rental: string}|null  $breakdown
-     */
-    private function rentalMismatch(?array $breakdown): ?string
-    {
-        $entered = trim($this->annualRental);
-
-        if ($breakdown === null || $entered === '' || ! is_numeric($entered)) {
-            return null;
+                    : collect(),
+                'cenros' => Cenro::query()->orderBy('name')->get(['id', 'name', 'code']),
+                'duplicateExists' => $duplicateExists,
+                'rentalBreakdown' => $rentalBreakdown,
+                'rentalMismatch' => $this->rentalMismatch($rentalBreakdown),
+            ];
         }
 
-        $enteredFormatted = number_format(round((float) $entered, 2), 2, '.', '');
+        private function nullableString(string $value): ?string
+        {
+            $trimmed = trim($value);
 
-        return $enteredFormatted !== $breakdown['annual_rental']
-            ? $breakdown['annual_rental']
-            : null;
-    }
-
-    private function resolveBarangayId(): ?int
-    {
-        $name = $this->nullableString($this->barangayName);
-        $municipalityId = $this->nullableId($this->municipalityId);
-
-        if ($name === null || $municipalityId === null) {
-            return null;
+            return $trimmed === '' ? null : $trimmed;
         }
 
-        $normalized = preg_replace('/\s+/', ' ', $name) ?? $name;
-
-        $existing = Barangay::query()
-            ->where('municipality_id', $municipalityId)
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($normalized)])
-            ->first();
-
-        if ($existing !== null) {
-            return $existing->id;
+        private function nullableNumber(string $value): ?string
+        {
+            return trim($value) === '' ? null : trim($value);
         }
 
-        $barangay = Barangay::query()->create([
-            'municipality_id' => $municipalityId,
-            'name' => $normalized,
-        ]);
+        private function nullableId(string $value): ?int
+        {
+            return $value === '' ? null : (int) $value;
+        }
+        /**
+         * @param  array{land_appraisal: string, improvement_appraisal: string, annual_rental: string}|null  $breakdown
+         */
+        private function rentalMismatch(?array $breakdown): ?string
+        {
+            $entered = trim($this->annualRental);
 
-        return $barangay->id;
-    }
+            if ($breakdown === null || $entered === '' || ! is_numeric($entered)) {
+                return null;
+            }
 
-};
+            $enteredFormatted = number_format(round((float) $entered, 2), 2, '.', '');
+
+            return $enteredFormatted !== $breakdown['annual_rental']
+                ? $breakdown['annual_rental']
+                : null;
+        }
+
+        private function resolveBarangayId(): ?int
+        {
+            $name = $this->nullableString($this->barangayName);
+            $municipalityId = $this->nullableId($this->municipalityId);
+
+            if ($name === null || $municipalityId === null) {
+                return null;
+            }
+
+            $normalized = preg_replace('/\s+/', ' ', $name) ?? $name;
+
+            $existing = Barangay::query()
+                ->where('municipality_id', $municipalityId)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($normalized)])
+                ->first();
+
+            if ($existing !== null) {
+                return $existing->id;
+            }
+
+            $barangay = Barangay::query()->create([
+                'municipality_id' => $municipalityId,
+                'name' => $normalized,
+            ]);
+
+            return $barangay->id;
+        }
+    };
 ?>
 
 @php
-    $inputClasses = 'block w-full rounded-lg border border-line-300 bg-parchment-50 px-3 py-2 text-sm text-ink-900 shadow-sm outline-none transition placeholder:text-ink-500/60 focus:border-penro-800 focus:bg-white focus:ring-2 focus:ring-penro-800/15';
-    $selectClasses = $inputClasses.' pr-8';
+$inputClasses = 'block w-full rounded-lg border border-line-300 bg-parchment-50 px-3 py-2 text-sm text-ink-900 shadow-sm outline-none transition placeholder:text-ink-500/60 focus:border-penro-800 focus:bg-white focus:ring-2 focus:ring-penro-800/15';
+$selectClasses = $inputClasses.' pr-8';
 @endphp
 
 <div class="mx-auto max-w-5xl space-y-5">
@@ -385,8 +390,7 @@ class extends Component
             <a
                 href="{{ $editing ? route('applications.show', $publicId) : route('applications.index') }}"
                 wire:navigate
-                class="inline-flex items-center gap-1 text-xs font-semibold text-ink-500 transition hover:text-penro-900"
-            >
+                class="inline-flex items-center gap-1 text-xs font-semibold text-ink-500 transition hover:text-penro-900">
                 <x-icon name="chevron-left" :size="14" />
                 {{ $editing ? 'Back to record' : 'Back to register' }}
             </a>
@@ -397,32 +401,32 @@ class extends Component
 
             <p class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-500">
                 @if ($editing)
-                    Update the stored details for <span class="font-semibold text-ink-700">{{ $applicationNumber }}</span>.
-                    Status changes are recorded separately from the record page.
+                Update the stored details for <span class="font-semibold text-ink-700">{{ $applicationNumber }}</span>.
+                Status changes are recorded separately from the record page.
                 @else
-                    Record a foreshore or miscellaneous lease application. Blank fields stay blank; nothing is estimated.
+                Record a foreshore or miscellaneous lease application. Blank fields stay blank; nothing is estimated.
                 @endif
             </p>
         </div>
 
         @if ($editing)
-            <x-status-badge :status="$currentStatusName" />
+        <x-status-badge :status="$currentStatusName" />
         @endif
     </div>
 
     @if ($errors->any())
-        <div class="rounded-xl border border-danger-600/25 bg-danger-50 px-4 py-3.5" role="alert">
-            <p class="flex items-center gap-2 text-sm font-semibold text-danger-600">
-                <x-icon name="alert-circle" :size="16" />
-                Please correct {{ $errors->count() }} {{ \Illuminate\Support\Str::plural('field', $errors->count()) }} before saving.
-            </p>
+    <div class="rounded-xl border border-danger-600/25 bg-danger-50 px-4 py-3.5" role="alert">
+        <p class="flex items-center gap-2 text-sm font-semibold text-danger-600">
+            <x-icon name="alert-circle" :size="16" />
+            Please correct {{ $errors->count() }} {{ \Illuminate\Support\Str::plural('field', $errors->count()) }} before saving.
+        </p>
 
-            <ul class="mt-2 list-disc space-y-1 pl-6 text-xs text-ink-600">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
+        <ul class="mt-2 list-disc space-y-1 pl-6 text-xs text-ink-600">
+            @foreach ($errors->all() as $error)
+            <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
     @endif
 
     <form wire:submit="save" class="space-y-5">
@@ -445,15 +449,14 @@ class extends Component
                         type="text"
                         wire:model="applicationNumber"
                         class="{{ $inputClasses }}"
-                        placeholder="FLA No. 086400-01"
-                        autofocus
-                    />
+                        placeholder="FLA/MLA No. 086400-01"
+                        autofocus />
 
                     @if ($duplicateExists)
-                        <p class="mt-1.5 flex items-start gap-1.5 rounded-lg bg-warning-50 px-2.5 py-2 text-[0.68rem] leading-relaxed text-warning-600">
-                            <x-icon name="alert-circle" :size="13" class="mt-px" />
-                            Another record already uses this number. Application numbers are not globally unique, so this is allowed, but confirm it is not a duplicate.
-                        </p>
+                    <p class="mt-1.5 flex items-start gap-1.5 rounded-lg bg-warning-50 px-2.5 py-2 text-[0.68rem] leading-relaxed text-warning-600">
+                        <x-icon name="alert-circle" :size="13" class="mt-px" />
+                        Another record already uses this number. Application numbers are not globally unique, so this is allowed, but confirm it is not a duplicate.
+                    </p>
                     @endif
                 </x-field>
 
@@ -465,14 +468,25 @@ class extends Component
                     </select>
                 </x-field>
 
+                <x-field name="sourceYear" label="Source year" required hint="Calendar year of the source appraisal sheet, e.g. 2022.">
+                    <input
+                        id="sourceYear"
+                        type="number"
+                        min="1900"
+                        max="2100"
+                        step="1"
+                        wire:model="sourceYear"
+                        class="{{ $inputClasses }}"
+                        placeholder="e.g. 2022" />
+                </x-field>
+
                 <x-field name="actualOccupant" label="Actual occupant / lessee / permittee">
                     <input
                         id="actualOccupant"
                         type="text"
                         wire:model="actualOccupant"
                         class="{{ $inputClasses }}"
-                        placeholder="Name or organization"
-                    />
+                        placeholder="Name or organization" />
                 </x-field>
 
                 <x-field name="actualUse" label="Actual use">
@@ -481,19 +495,18 @@ class extends Component
                         type="text"
                         wire:model="actualUse"
                         class="{{ $inputClasses }}"
-                        placeholder="e.g. Commercial beach resort"
-                    />
+                        placeholder="e.g. Commercial beach resort" />
                 </x-field>
 
                 @unless ($editing)
-                    <x-field name="applicationStatusId" label="Initial status" required hint="A status history entry is created with this first status.">
-                        <select id="applicationStatusId" wire:model="applicationStatusId" class="{{ $selectClasses }}">
-                            <option value="">Select a status</option>
-                            @foreach ($statuses as $status)
-                                <option value="{{ $status->id }}">{{ $status->name }}</option>
-                            @endforeach
-                        </select>
-                    </x-field>
+                <x-field name="applicationStatusId" label="Initial status" required hint="A status history entry is created with this first status.">
+                    <select id="applicationStatusId" wire:model="applicationStatusId" class="{{ $selectClasses }}">
+                        <option value="">Select a status</option>
+                        @foreach ($statuses as $status)
+                        <option value="{{ $status->id }}">{{ $status->name }}</option>
+                        @endforeach
+                    </select>
+                </x-field>
                 @endunless
             </div>
         </section>
@@ -515,7 +528,7 @@ class extends Component
                     <select id="municipalityId" wire:model.live="municipalityId" class="{{ $selectClasses }}">
                         <option value="">Not recorded</option>
                         @foreach ($municipalities as $municipality)
-                            <option value="{{ $municipality->id }}">{{ $municipality->name }}</option>
+                        <option value="{{ $municipality->id }}">{{ $municipality->name }}</option>
                         @endforeach
                     </select>
                 </x-field>
@@ -528,12 +541,11 @@ class extends Component
                         wire:model.blur="barangayName"
                         class="{{ $inputClasses }}"
                         placeholder="{{ $municipalityId === '' ? 'Select a municipality first' : 'Type or choose a barangay' }}"
-                        @disabled($municipalityId === '')
-                    />
+                        @disabled($municipalityId==='' ) />
 
                     <datalist id="barangay-options">
                         @foreach ($barangays as $barangay)
-                            <option value="{{ $barangay->name }}"></option>
+                        <option value="{{ $barangay->name }}"></option>
                         @endforeach
                     </datalist>
                 </x-field>
@@ -542,7 +554,7 @@ class extends Component
                     <select id="cenroId" wire:model="cenroId" class="{{ $selectClasses }}">
                         <option value="">Not recorded</option>
                         @foreach ($cenros as $cenro)
-                            <option value="{{ $cenro->id }}">{{ $cenro->name }}</option>
+                        <option value="{{ $cenro->id }}">{{ $cenro->name }}</option>
                         @endforeach
                     </select>
                 </x-field>
@@ -555,8 +567,7 @@ class extends Component
                         min="0"
                         wire:model.live.debounce.400ms="totalLandArea"
                         class="{{ $inputClasses }}"
-                        placeholder="0.00"
-                    />
+                        placeholder="0.00" />
                 </x-field>
             </div>
         </section>
@@ -587,8 +598,7 @@ class extends Component
                             min="0"
                             wire:model.live.debounce.400ms="marketZonalValue"
                             class="{{ $inputClasses }} pl-7"
-                            placeholder="0.00"
-                        />
+                            placeholder="0.00" />
                     </div>
                 </x-field>
 
@@ -603,8 +613,7 @@ class extends Component
                             min="0"
                             wire:model.live.debounce.400ms="improvementValue"
                             class="{{ $inputClasses }} pl-7"
-                            placeholder="0.00"
-                        />
+                            placeholder="0.00" />
                     </div>
                 </x-field>
 
@@ -620,25 +629,23 @@ class extends Component
                                 min="0"
                                 wire:model.blur="annualRental"
                                 class="{{ $inputClasses }} pl-7"
-                                placeholder="0.00"
-                            />
+                                placeholder="0.00" />
                         </div>
 
                         <button
                             type="button"
                             wire:click="applyComputedRental"
                             class="inline-flex shrink-0 items-center rounded-lg border border-line-300 bg-white px-3 py-2 text-xs font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900"
-                            title="Apply the computed annual rental"
-                        >
+                            title="Apply the computed annual rental">
                             Apply
                         </button>
                     </div>
 
                     @if ($rentalMismatch)
-                        <p class="mt-1.5 flex items-start gap-1.5 rounded-lg bg-warning-50 px-2.5 py-2 text-[0.68rem] leading-relaxed text-warning-600">
-                            <x-icon name="alert-circle" :size="13" class="mt-px" />
-                            Entered annual rental differs from the computed value (₱{{ number_format((float) $rentalMismatch, 2) }}). This will be saved as entered.
-                        </p>
+                    <p class="mt-1.5 flex items-start gap-1.5 rounded-lg bg-warning-50 px-2.5 py-2 text-[0.68rem] leading-relaxed text-warning-600">
+                        <x-icon name="alert-circle" :size="13" class="mt-px" />
+                        Entered annual rental differs from the computed value (₱{{ number_format((float) $rentalMismatch, 2) }}). This will be saved as entered.
+                    </p>
                     @endif
                 </x-field>
             </div>
@@ -654,22 +661,22 @@ class extends Component
                     </div>
 
                     @if ($rentalBreakdown)
-                        <dl class="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
-                            <div>
-                                <dt class="text-ink-500">Land appraisal</dt>
-                                <dd class="font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['land_appraisal'], 2) }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-ink-500">Improvement appraisal</dt>
-                                <dd class="font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['improvement_appraisal'], 2) }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-ink-500">Computed annual rental</dt>
-                                <dd class="font-semibold tabular-nums text-penro-900">₱{{ number_format((float) $rentalBreakdown['annual_rental'], 2) }}</dd>
-                            </div>
-                        </dl>
+                    <dl class="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
+                        <div>
+                            <dt class="text-ink-500">Land appraisal</dt>
+                            <dd class="font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['land_appraisal'], 2) }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-ink-500">Improvement appraisal</dt>
+                            <dd class="font-semibold tabular-nums text-ink-700">₱{{ number_format((float) $rentalBreakdown['improvement_appraisal'], 2) }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-ink-500">Computed annual rental</dt>
+                            <dd class="font-semibold tabular-nums text-penro-900">₱{{ number_format((float) $rentalBreakdown['annual_rental'], 2) }}</dd>
+                        </div>
+                    </dl>
                     @else
-                        <p class="text-xs text-ink-500">Enter land area, market/zonal value, and improvement value to see the computed annual rental.</p>
+                    <p class="text-xs text-ink-500">Enter land area, market/zonal value, and improvement value to see the computed annual rental.</p>
                     @endif
                 </div>
             </div>
@@ -681,8 +688,7 @@ class extends Component
                         type="text"
                         wire:model="provisionalPermitNumber"
                         class="{{ $inputClasses }}"
-                        placeholder="e.g. R8-028-2023 (PSL)"
-                    />
+                        placeholder="e.g. R8-028-2023 (PSL)" />
                 </x-field>
             </div>
         </section>
@@ -726,8 +732,7 @@ class extends Component
                         type="text"
                         wire:model="approvedProvisionalPermit"
                         class="{{ $inputClasses }}"
-                        placeholder="Date or permit reference"
-                    />
+                        placeholder="Date or permit reference" />
                 </x-field>
             </div>
         </section>
@@ -751,51 +756,44 @@ class extends Component
                         wire:model="remarks"
                         rows="4"
                         class="{{ $inputClasses }}"
-                        placeholder="Optional"
-                    ></textarea>
+                        placeholder="Optional"></textarea>
                 </x-field>
             </div>
         </section>
 
         @if ($editing)
-            <section class="rounded-2xl border border-line-200 bg-parchment-50 p-5 sm:p-6">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="text-sm font-semibold text-penro-900">Source trace</h2>
-                        <p class="mt-1 text-xs text-ink-500">Read-only identifiers preserved from the imported workbook.</p>
-                    </div>
-
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[0.68rem] font-medium text-ink-500 ring-1 ring-inset ring-line-200">
-                        <x-icon name="database" :size="12" />
-                        {{ $publicId }}
-                    </span>
+        <section class="rounded-2xl border border-line-200 bg-parchment-50 p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-penro-900">Source trace</h2>
+                    <p class="mt-1 text-xs text-ink-500">Read-only identifiers preserved from the imported workbook.</p>
                 </div>
 
-                <dl class="mt-4 grid gap-3 text-xs sm:grid-cols-3">
-                    <div>
-                        <dt class="text-ink-500">Source year</dt>
-                        <dd class="mt-0.5 font-semibold text-ink-700">{{ $sourceYear !== null ? 'CY '.$sourceYear : 'Not imported' }}</dd>
-                    </div>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[0.68rem] font-medium text-ink-500 ring-1 ring-inset ring-line-200">
+                    <x-icon name="database" :size="12" />
+                    {{ $publicId }}
+                </span>
+            </div>
 
-                    <div>
-                        <dt class="text-ink-500">Worksheet</dt>
-                        <dd class="mt-0.5 font-semibold text-ink-700">{{ $sourceSheet ?? '—' }}</dd>
-                    </div>
+            <dl class="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+                <div>
+                    <dt class="text-ink-500">Worksheet</dt>
+                    <dd class="mt-0.5 font-semibold text-ink-700">{{ $sourceSheet ?? '—' }}</dd>
+                </div>
 
-                    <div>
-                        <dt class="text-ink-500">Row</dt>
-                        <dd class="mt-0.5 font-semibold text-ink-700">{{ $sourceRow ?? '—' }}</dd>
-                    </div>
-                </dl>
-            </section>
+                <div>
+                    <dt class="text-ink-500">Row</dt>
+                    <dd class="mt-0.5 font-semibold text-ink-700">{{ $sourceRow ?? '—' }}</dd>
+                </div>
+            </dl>
+        </section>
         @endif
 
         <div class="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-line-200 bg-white px-4 py-3 shadow-sm sm:px-5">
             <a
                 href="{{ $editing ? route('applications.show', $publicId) : route('applications.index') }}"
                 wire:navigate
-                class="rounded-xl border border-line-300 bg-white px-4 py-2 text-sm font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900"
-            >
+                class="rounded-xl border border-line-300 bg-white px-4 py-2 text-sm font-semibold text-ink-600 transition hover:border-penro-800/30 hover:text-penro-900">
                 Cancel
             </a>
 
@@ -803,8 +801,7 @@ class extends Component
                 type="submit"
                 wire:loading.attr="disabled"
                 wire:target="save"
-                class="inline-flex items-center gap-2 rounded-xl bg-penro-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-penro-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
-            >
+                class="inline-flex items-center gap-2 rounded-xl bg-penro-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-penro-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70">
                 <span wire:loading.remove wire:target="save" class="inline-flex items-center gap-2">
                     <x-icon name="save" :size="15" />
                     {{ $editing ? 'Save changes' : 'Create application' }}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LogoutController;
+use App\Http\Controllers\ReportExportController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -28,6 +29,22 @@ Route::livewire('/location', 'pages::location.index')
 Route::livewire('/rental', 'pages::rental.index')
     ->middleware('auth')
     ->name('rental.index');
+
+Route::livewire('/reports', 'pages::reports.index')
+    ->middleware('auth')
+    ->name('reports.index');
+
+Route::get('/reports/export/excel', [ReportExportController::class, 'excel'])
+    ->middleware('auth')
+    ->name('reports.export.excel');
+
+Route::get('/reports/export/pdf', [ReportExportController::class, 'pdf'])
+    ->middleware('auth')
+    ->name('reports.export.pdf');
+
+Route::get('/reports/export/print', [ReportExportController::class, 'print'])
+    ->middleware('auth')
+    ->name('reports.export.print');
 
 Route::livewire('/applications', 'pages::applications.index')
     ->middleware('auth')

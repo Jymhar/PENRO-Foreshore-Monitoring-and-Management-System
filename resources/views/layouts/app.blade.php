@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,11 +17,11 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="min-h-full bg-parchment-100 font-sans text-ink-900 antialiased">
+
+<body class="min-h-full overflow-x-clip bg-parchment-100 font-sans text-ink-900 antialiased">
     <a
         href="#main-content"
-        class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-penro-900 focus:shadow-lg"
-    >
+        class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-penro-900 focus:shadow-lg">
         Skip to content
     </a>
 
@@ -31,15 +32,13 @@
             x-transition.opacity
             class="fixed inset-0 z-40 bg-penro-950/55 lg:hidden"
             @click="sidebarOpen = false"
-            aria-hidden="true"
-        ></div>
+            aria-hidden="true"></div>
 
         <aside
             id="application-sidebar"
             x-bind:class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
             class="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-penro-900 text-parchment-100 transition-transform duration-200 ease-out lg:translate-x-0"
-            aria-label="Primary navigation"
-        >
+            aria-label="Primary navigation">
             <div class="flex items-center gap-3 border-b border-white/10 px-5 py-5">
                 <x-brand-mark class="h-11 w-11" />
 
@@ -53,8 +52,7 @@
                     type="button"
                     class="rounded-lg p-2 text-parchment-100/70 transition hover:bg-white/10 hover:text-white lg:hidden"
                     @click="sidebarOpen = false"
-                    aria-label="Close navigation"
-                >
+                    aria-label="Close navigation">
                     <x-icon name="x" :size="18" />
                 </button>
             </div>
@@ -68,7 +66,7 @@
                         wire:navigate
                         class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('dashboard') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
                         @if (request()->routeIs('dashboard')) aria-current="page" @endif
-                    >
+                        >
                         <x-icon name="layout-dashboard" :size="18" class="{{ request()->routeIs('dashboard') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
                         <span>Dashboard</span>
                     </a>
@@ -78,7 +76,7 @@
                         wire:navigate
                         class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('applications.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
                         @if (request()->routeIs('applications.*')) aria-current="page" @endif
-                    >
+                        >
                         <x-icon name="file-text" :size="18" class="{{ request()->routeIs('applications.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
                         <span>Applications</span>
                     </a>
@@ -88,9 +86,9 @@
                         wire:navigate
                         class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('location.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
                         @if (request()->routeIs('location.*')) aria-current="page" @endif
-                    >
+                        >
                         <x-icon name="map-pin" :size="18" class="{{ request()->routeIs('location.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
-                        <span>Location</span>
+                        <span>Location Monitoring</span>
                     </a>
 
                     <a
@@ -98,9 +96,19 @@
                         wire:navigate
                         class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('rental.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
                         @if (request()->routeIs('rental.*')) aria-current="page" @endif
-                    >
+                        >
                         <x-icon name="banknote" :size="18" class="{{ request()->routeIs('rental.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
-                        <span>Rental</span>
+                        <span>Rental Monitoring</span>
+                    </a>
+
+                    <a
+                        href="{{ route('reports.index') }}"
+                        wire:navigate
+                        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('reports.*') ? 'bg-white/10 text-white shadow-sm' : 'text-parchment-100/70 hover:bg-white/5 hover:text-white' }}"
+                        @if (request()->routeIs('reports.*')) aria-current="page" @endif
+                        >
+                        <x-icon name="chart-bar" :size="18" class="{{ request()->routeIs('reports.*') ? 'text-gold-400' : 'text-parchment-100/50 group-hover:text-gold-400' }}" />
+                        <span>Reports</span>
                     </a>
                 </div>
             </nav>
@@ -122,8 +130,7 @@
 
                     <button
                         type="submit"
-                        class="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm font-medium text-parchment-100/80 transition hover:border-white/25 hover:bg-white/5 hover:text-white"
-                    >
+                        class="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm font-medium text-parchment-100/80 transition hover:border-white/25 hover:bg-white/5 hover:text-white">
                         <x-icon name="log-out" :size="16" />
                         Sign out
                     </button>
@@ -131,7 +138,7 @@
             </div>
         </aside>
 
-        <div class="flex min-h-screen flex-col lg:pl-72">
+        <div class="flex min-h-screen min-w-0 flex-col lg:pl-72">
             <header class="sticky top-0 z-30 border-b border-line-200 bg-parchment-50/90 backdrop-blur">
                 <div class="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
                     <button
@@ -140,8 +147,7 @@
                         @click="sidebarOpen = true"
                         aria-controls="application-sidebar"
                         :aria-expanded="sidebarOpen"
-                        aria-label="Open navigation"
-                    >
+                        aria-label="Open navigation">
                         <x-icon name="menu" :size="20" />
                     </button>
 
@@ -161,15 +167,14 @@
                         @online.window="online = true"
                         @offline.window="online = false"
                         class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold"
-                        :class="online ? 'bg-success-50 text-success-600' : 'bg-warning-50 text-warning-600'"
-                    >
+                        :class="online ? 'bg-success-50 text-success-600' : 'bg-warning-50 text-warning-600'">
                         <span class="h-1.5 w-1.5 rounded-full" :class="online ? 'bg-success-600' : 'bg-warning-600'"></span>
                         <span x-text="online ? 'Online' : 'Offline'">Online</span>
                     </div>
                 </div>
             </header>
 
-            <main id="main-content" class="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <main id="main-content" class="min-w-0 flex-1 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
                 {{ $slot }}
             </main>
 
@@ -181,4 +186,5 @@
 
     @livewireScripts
 </body>
+
 </html>

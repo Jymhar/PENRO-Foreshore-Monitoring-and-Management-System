@@ -1,6 +1,6 @@
 # Development Progress
 
-Last updated: 2026-12-14
+Last updated: 2026-12-28
 
 ## Phase summary
 
@@ -12,8 +12,8 @@ Last updated: 2026-12-14
 | 4 | Dashboard | **Core complete; sync widget pending Phase 8** |
 | 4b | CY 2022–2026 workbook import | **Complete** |
 | 5 | Application management | **Core complete; exports pending** |
-| 6 | Location and rental monitoring | Not started |
-| 7 | Reports and analytics | Not started |
+| 6 | Location and rental monitoring | **Complete (6a location + 6b rental)** |
+| 7 | Reports and analytics | **Complete** |
 | 8 | Offline functionality and synchronization | Not started |
 | 9 | Security and testing review | Not started |
 | 10 | Deployment | Not started |
@@ -298,7 +298,6 @@ Thirty feature tests cover register authentication, listing, the workspace navig
 ### Deliberately not done yet
 
 - No Excel/PDF export, bulk actions, or document attachments.
-- No dedicated location or rental monitoring views; those belong to Phase 6.
 - No offline editing or sync of application records; that belongs to Phase 8.
 
 ## Inspection findings carried into Phase 2
@@ -313,9 +312,9 @@ Thirty feature tests cover register authentication, listing, the workspace navig
 
 ## Known limitations and risks
 
-- Authentication, the administrative shell, dashboard analytics, the application register with detail and workflow pages, and the initial workbook import exist; reports, exports, and offline/PWA capability do not.
-- The dashboard reads stored records only; it has no sync-status widget until Phase 8 and no chart library.
-- No Excel, PDF, charting, or Sanctum dependencies are installed. The importer uses PHP's built-in zip/XML extensions.
+- Authentication, the administrative shell, dashboard analytics, the application register with detail and workflow pages, the initial workbook import, and Phase 7 reports/exports exist; offline/PWA capability does not.
+- The dashboard reads stored records only; it has no sync-status widget until Phase 8.
+- Excel (`maatwebsite/excel`) and PDF (`barryvdh/laravel-dompdf`) dependencies are installed for report exports; charting is inline SVG/CSS and the importer uses PHP's built-in zip/XML extensions. Sanctum is not installed.
 - Location lookup data and workbook records are imported (37 applications, 13 municipalities, 26 barangays, 2 CENROs). The current development database holds the imported register.
 - The `CM` / `CSJ` CENRO mapping is confirmed as CENRO Maasin and CENRO San Juan. All CY 2022–2026 sheets are in scope; CY 2022 is empty in the source.
 - Source rows with date-order inconsistencies and return-related remarks are preserved and surfaced in the record's needs-review panel; they need manual decisions, not automatic correction.
@@ -324,12 +323,81 @@ Thirty feature tests cover register authentication, listing, the workspace navig
 - Background Sync support varies by browser; the design requires manual and online-event fallbacks.
 - The workbooks are reference data and are not in version control; the import process is reproducible from the original files and the committed importer.
 
+## Phase 6 — location and rental monitoring
+
+Completed on 2026-12-16.
+
+### 6a — Location monitoring
+
+- Auth-protected `/location` page with URL-bound filters (status, municipality, CENRO, source year, missing area, missing location) and deep links to the Applications register.
+- Real Leaflet/OpenStreetMap basemap bounded to Southern Leyte. Municipality reference points for all 19 LGUs were sourced from OpenStreetMap/Nominatim and stored in `municipalities.latitude` / `municipalities.longitude`; no parcel coordinates or boundaries were fabricated.
+- KPI cards: Applications in view, With municipality, Location not recorded, Municipalities represented, Mapped land area. Missing values display as `—`, never `0`.
+- All map/table/KPI figures exclude soft-deleted applications.
+- Coordinate locator: validates `lat,lng` input, rejects out-of-bounds coordinates (Southern Leyte only), dispatches a locate event to Leaflet, and drops a temporary pin without writing records.
+- Applications table refinements: no horizontal scroll, long text truncates with hover, status pill stays readable.
+
+### 6b — Rental monitoring
+
+- Auth-protected `/rental` page with URL-bound filters (status, municipality, CENRO, source year, missing rental) and deep links to the Applications register.
+- KPI cards: Applications in view, Total annual rental (`₱`, `—` when no rental recorded), With rental recorded, Missing rental, Municipalities represented.
+- Municipality breakdown lists all 19 Southern Leyte municipalities plus a `Location not recorded` row when unassigned active records exist. CENRO breakdown includes a `CENRO not recorded` row when applicable.
+- Missing rental is never counted as zero. Archived records are excluded.
+- Register deep links use a dedicated `missing-rental=1` filter; the register also gained a matching “Only records with no annual rental” checkbox.
+
+### Tests and verification
+
+```text
+php artisan test --compact tests/Feature/LocationMonitoringTest.php   → 11 passed
+php artisan test --compact tests/Feature/RentalMonitoringTest.php    → 8 passed
+php artisan test --compact tests/Feature/ApplicationRegisterTest.php → 12 passed
+php artisan test --compact                                           → 97 passed
+```
+
+## Phase 7 — reports and analytics
+
+Completed on 2026-12-28.
+
+### 7a — Tabbed reports and shared filters
+
+- Auth-protected `/reports` page using a tabbed Livewire component rather than separate routes per report.
+- Eight live-database reports: Master list, Appraisal, Pending, Status, Municipality, CENRO, Rental, and Processing, backed by `app/Services/Reports/ReportService.php`.
+- Shared URL-bound filters (status, municipality, CENRO, source year, date range, incomplete-only) remain in sync across tabs and reset pagination on change.
+- Only active records are counted; archived records are excluded. Missing values display as `—` in the UI and are never rendered as `0` or `0%`.
+- Installed `maatwebsite/excel` and `barryvdh/laravel-dompdf`; `ReportExportController` handles Excel, PDF, and Print exports and logs `report.exported` activity.
+
+### 7b — Annex A appraisal export
+
+- `app/Exports/AppraisalReportSheet.php` reproduces the `Summary of Appraisal.xlsx` Annex A layout: `Annex A` / CY header, grouped `Location` columns, numbered rows, `m-d-Y` dates, and blank cells for missing values.
+- URL-bound `split` (`splitByYear`, on by default) splits Excel sheets, PDF sections, and Print views by source year, with a `No Source Year` fallback. Combined sheets include `Source Year` when applicable.
+- `Provisional Permit No.` is kept in Annex A exports while omitted from the on-screen Appraisal table.
+- Manual `Target/CM/CSJ` footer lines are omitted because no database source exists for them.
+
+### 7c — Table, pagination, and mobile polish
+
+- First two columns are sticky on desktop (`md+`) horizontal scroll for every report table; a `ResizeObserver` measures column 1 so column 2 never overlaps it.
+- Appraisal and Master list place `Application No.` + occupant (`Actual Occupant/Lessee/Permitee` / `Occupant`) as the frozen on-screen pair while exports keep the original Annex A / register column order.
+- Every report tab limits rows to 15 per page with URL-bound pagination reset on tab/filter/split changes; summaries and exports always use the full filtered result.
+- Reports pagination/footer matches the Applications register (`Showing X–Y of Z records` plus Laravel paginator links).
+- Mobile UI pass: no whole-page horizontal scroll on `/dashboard`, `/rental`, `/location`, `/applications`, or `/reports`; mobile card tables on all four data pages (Applications cards uniform with Rental/Location/Reports); 2-column KPI grids on mobile; collapsible mobile filters with active count badge and Clear action; dashboard chart polish.
+
+### Tests and verification
+
+```text
+php artisan test --compact                                           → 120 passed, 632 assertions
+php artisan test --compact tests/Feature/ReportsTest.php
+  tests/Feature/AppraisalReportTest.php                              → 10 passed, 64 assertions
+php artisan test --compact tests/Feature/ApplicationRegisterTest.php → 14 passed, 57 assertions
+php artisan test --compact tests/Feature/AuthenticationTest.php      → 11 passed, 53 assertions
+npm run build                                                       → passed (public/hot absent)
+vendor/bin/pint --dirty --format agent                               → passed
+```
+
 ## Next steps
 
-1. Begin Phase 6: location and rental monitoring, reusing the register's live data.
-2. Keep the importer dry run available for re-verification before any future workbook refresh.
-3. Add the sync-status widget to the dashboard when Phase 8 synchronization exists.
-4. Decide report and export formats (Excel, PDF, print) for Phase 7 and justify any new dependency before installation.
+1. Update and commit Phase 7 documentation and code; verify on phone after a hard refresh.
+2. Begin Phase 8: offline/PWA support (cached assets, IndexedDB, local CRUD, outbox, sync API, conflict handling, device registration, and dashboard sync-status widget).
+3. Keep the importer dry run available for re-verification before any future workbook refresh.
+4. Phase 9 security/testing review, then Phase 10 deployment.
 
 ## Change log
 
@@ -341,3 +409,5 @@ Thirty feature tests cover register authentication, listing, the workspace navig
 | 2026-12-14 | Phase 4 core complete: status distribution, area/rental totals, missing-data counts, attention list, recent status changes, em-dash empty states, and soft-delete exclusion. CENRO mapping confirmed. 36 passing tests. |
 | 2026-12-14 | Phase 4b complete: dependency-free XLSX importer with dry-run mode; 37 applications imported from CY 2023–2026 (CY 2022 empty), 13 municipalities, 26 barangays, 2 CENROs; one within-year duplicate merged, two reused numbers kept separate; 9 importer tests and 45 passing tests overall. |
 | 2026-12-14 | Phase 5 core complete: application register with URL-bound search, filters, sorting, pagination, and archive scope; record page with status history, notes, and a data-quality review panel; create/edit form with municipality-scoped barangays and duplicate-number warning; transactional writer and workflow services with audit logging; archive/restore. 30 new feature tests, 76 passing tests overall. |
+| 2026-12-16 | Phase 6 complete: Location monitoring (Leaflet/OSM, 19 sourced municipality reference points, bounded Southern Leyte map, filters, deep links, coordinate locator) and Rental monitoring (municipality/CENRO totals, missing-rental visibility, register deep links). Added dedicated register `missing-rental` filter. 97 passing tests overall. |
+| 2026-12-28 | Phase 7 complete: tabbed `/reports` with eight live reports, shared URL-bound filters, Excel/PDF/Print exports with `report.exported` audit logging, Annex A appraisal export with split-by-year option, sticky two-column desktop tables, 15-row pagination, and uniform mobile cards/filters/KPI grids. Fixed date/empty-value handling and admin password reset. 120 passing tests, 632 assertions. |

@@ -30,10 +30,10 @@ The system replaces manual Excel-based monitoring of foreshore lease application
 | Dashboard | Live counts, area/rental totals, charts, recent updates, attention list, sync status | Counts, status distribution, area/rental totals with missing-value counts, attention list, recent status changes complete; sync status pending |
 | Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Register, detail, create/edit, archive/restore, search, filter, sort, and pagination complete; export pending |
 | Application tracking | Eight manual statuses, status history, remarks, timestamps | Complete: append-only status history with actor and timestamp, administrative notes, and data-quality flags for imported anomalies |
-| Location monitoring | Municipality/barangay/CENRO filters, counts, area totals, non-fabricated geographic presentation | Not started |
-| Rental monitoring | Annual rental totals, per-application and per-location summaries, missing-data visibility | Not started |
-| Reports | Master list, appraisal, pending, status, municipality, CENRO, rental, processing; Excel/PDF/print | Not started |
-| Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Application create/update/status/note/archive/restore and authentication actions audited; export and device auditing pending |
+| Location monitoring | Municipality/barangay/CENRO filters, counts, area totals, non-fabricated geographic presentation | Core complete (municipality reference-point map; no parcel boundaries) |
+| Rental monitoring | Annual rental totals, per-application and per-location summaries, missing-data visibility | Complete |
+| Reports | Master list, appraisal, pending, status, municipality, CENRO, rental, processing; Excel/PDF/print | Complete: tabbed `/reports` with shared URL-bound filters, Annex A-style appraisal exports, split-by-year option, sticky desktop columns, 15-row pagination, and mobile cards |
+| Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Application create/update/status/note/archive/restore, authentication actions, and `report.exported` audited; device auditing pending |
 | Settings | Profile, statuses, municipalities, barangays, CENROs, devices, backup configuration, system information | Not started |
 | Offline/PWA | Installable app, cached assets, IndexedDB, local CRUD, outbox, sync API, conflicts | Not started |
 
@@ -86,6 +86,14 @@ CENROs                    2
 ```
 
 Derived baseline statuses: Pending 1, Received by PENRO 4, Released from PENRO 5, Approved Appraisal 27. Records that were missing area, rental, or a date were imported with those fields blank and reported by the dry run.
+
+### Reports and exports
+
+- `/reports` is a single tabbed page with eight live-database reports: Master list, Appraisal, Pending, Status, Municipality, CENRO, Rental, and Processing.
+- Filters are URL-bound and shared across tabs: status, municipality, CENRO, source year, date range, and incomplete-only.
+- Excel, PDF, and Print exports follow the active filters and include **all** filtered rows (not only the current 15-row page); each export writes a `report.exported` activity log.
+- The Appraisal export follows the Annex A layout (grouped `Location` headers, numbered rows, `m-d-Y` dates, blank cells for missing values) and supports a URL-bound `split` option for separate sheets by source year (`splitByYear` on by default). `Provisional Permit No.` is retained in exports while hidden on-screen.
+- Missing values render as `—` in the UI and as blanks in exports; only active records are counted, and archived records are excluded.
 
 ### Data characteristics that affect the design
 

@@ -93,6 +93,7 @@ it('summarizes active annual rental by municipality and excludes archived record
     $maasinRow = collect($snapshot['rows'])->firstWhere('name', 'Maasin City');
     $sogodRow = collect($snapshot['rows'])->firstWhere('name', 'Sogod');
     $unassignedRow = collect($snapshot['rows'])->firstWhere('id', null);
+    $unassignedCenroRow = collect($snapshot['cenro_rows'])->firstWhere('id', null);
 
     expect($maasinRow['application_count'])->toBe(2)
         ->and($maasinRow['rental_total'])->toBe(25001.5)
@@ -100,7 +101,9 @@ it('summarizes active annual rental by municipality and excludes archived record
         ->and($sogodRow['rental_total'])->toBeNull()
         ->and($sogodRow['missing_rental_count'])->toBe(1)
         ->and($unassignedRow['name'])->toBe('Location not recorded')
-        ->and($unassignedRow['rental_total'])->toBeNull();
+        ->and($unassignedRow['rental_total'])->toBeNull()
+        ->and($unassignedCenroRow['name'])->toBe('CENRO not recorded')
+        ->and($unassignedCenroRow['application_count'])->toBe(4);
 });
 
 it('keeps missing rental visible as missing values on the page', function () {
@@ -136,6 +139,25 @@ it('links filtered municipality rows to the application register', function () {
         ->assertSee(route('applications.index', [
             'tab' => 'active',
             'municipality' => (string) $municipality->id,
+        ]));
+});
+
+it('links missing rental rows to the register missing-rental filter', function () {
+    $user = User::factory()->create();
+
+    $this->seed(MunicipalitySeeder::class);
+
+    $municipality = Municipality::query()->where('name', 'Silago')->sole();
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::rental.index')
+        ->set('municipality', (string) $municipality->id)
+        ->set('missingRentalOnly', true)
+        ->assertSee(route('applications.index', [
+            'tab' => 'active',
+            'municipality' => (string) $municipality->id,
+            'missing-rental' => '1',
         ]));
 });
 

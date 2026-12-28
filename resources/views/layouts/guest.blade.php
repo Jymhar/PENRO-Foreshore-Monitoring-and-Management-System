@@ -98,7 +98,9 @@
             </div>
         </section>
 
-        <section class="flex min-h-screen flex-col">
+        <section
+            class="flex min-h-screen flex-col bg-cover bg-center bg-no-repeat"
+            style="background-image: url('{{ asset('images/foreshore-login-bg-layers.svg') }}')">
             <header class="flex items-center gap-3 border-b border-line-200 px-5 py-4 sm:px-8 lg:hidden">
                 <x-brand-mark class="h-10 w-10" />
 

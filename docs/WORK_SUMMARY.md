@@ -2,70 +2,59 @@
 
 ## Project
 - **Name:** PENRO Foreshore Monitoring and Management System
-- **Stack:** Laravel 13 / PHP 8.5 / Livewire 4 (SFC) / Tailwind CSS / Alpine.js / MySQL
+- **Stack:** Laravel 13 / PHP 8.5 / Livewire 4 (SFC) / Tailwind CSS 4 / Alpine.js / MySQL
 - **Repo:** https://github.com/Jymhar/PENRO-Foreshore-Monitoring-and-Management-System.git (`main`)
 
 ## Current State
-- Main branch pushed to origin/main.
-- Commits pushed during this work:
-  - 3d40ee - ix: refine application register UX and add rental appraisal inputs
-  - 115c2d7 - ci: provision MySQL service for tests workflow
-- GitHub Actions confirmed **green (no errors)** after the CI fix.
+- Local `master` contains the Phase 7 and mobile-polish work; this commit brings the working tree current with `docs/DEVELOPMENT_PROGRESS.md` and `docs/PROJECT_OVERVIEW.md`.
+- CI (`.github/workflows/tests.yml`) provisions `mysql:8.0` and creates `penro_foreshore_db_test`.
+- Development database `penro_foreshore_db` holds 37 active imported applications from `Summary of Appraisal.xlsx`, 0 archived, 13 municipalities, 26 barangays, 2 CENROs, and one administrator (`admin@gmail.com`).
+- Phone/LAN testing uses `php artisan serve --host=0.0.0.0 --port=8000` with `public/hot` absent; hard-refresh the phone after `npm run build`.
 
 ## Phase Status (from docs/DEVELOPMENT_PROGRESS.md)
-- **Current phase:** Phase 5 - Application management (**core complete; exports pending**).
-- **Completed:** Phase 1, Phase 2 (schema/import baseline), Phase 3, Phase 4 core, Phase 4b, Phase 5 core.
-- **Next:** Phase 6 - Location and rental monitoring. Then Phase 7 (reports/analytics), Phase 8 (offline/sync), Phase 9 (security/testing review), Phase 10 (deployment).
+- **Completed:** Phase 1, Phase 2 (schema/import baseline), Phase 3, Phase 4, Phase 4b, Phase 5 core, Phase 6, Phase 7.
+- **Current phase:** Phase 7 complete — next is Phase 8 (offline/PWA and sync), then Phase 9 (security/testing review) and Phase 10 (deployment).
+- **Pending:** Settings module, device registration/auditing, single-record export, and Phase 8 offline/PWA.
 
-## What Was Completed
+## What Was Completed Since Phase 5
 
-### 1) Applications register UX
-**File:** `resources/views/pages/applications/⚡index.blade.php`
+### 1) Phase 6 — Location and rental monitoring
+- `/location`: URL-bound filters, Leaflet/OSM basemap bounded to Southern Leyte, 19 OSM-sourced municipality reference points (no fabricated parcel coordinates), KPI cards, coordinate locator, deep links to the register.
+- `/rental`: URL-bound filters, annual rental totals and municipality/CENRO breakdowns, missing-rental visibility (`—`, never `0`), register deep link via `missing-rental=1`.
+- Archived records excluded everywhere; missing values reported explicitly.
 
-- Fixed desktop issue where record count was visible but rows were not (caused by fixed-height/inner-scroll layout collapsing/clipping).
-- Reset layout to normal page flow (removed inner table scroll trap).
-- Removed redundant header text (`Register` / `Application register` / description); kept **New application** aligned with Active/Archived tabs.
-- Reset search/filter layout: search on top, filters in a clean grid below (Status, Municipality, CENRO, Source year) + “missing values only” checkbox + Clear.
-- Moved sorting out of filters into clickable table headers (desktop): **Application (number), Land area, Annual rental, Status, Applied (date)** with direction indicator; clicking same column toggles asc/desc.
-- Added compact mobile-only sort control (mobile uses card list, not table headers).
-- Fixed mojibake display placeholders (template issue, not data): empty values show `—`, land area shows `m²`, annual rental shows `₱`.
-- Truncated long occupant names in desktop Application column with full value on hover (`title`) to prevent wide/stretched table; application number remains fully visible.
+### 2) Phase 7 — Reports and analytics
+- **Files:** `app/Services/Reports/ReportService.php`, `app/Exports/ReportExport.php`, `app/Exports/AppraisalReportSheet.php`, `app/Http/Controllers/ReportExportController.php`, `resources/views/pages/reports/⚡index.blade.php`, `resources/views/reports/*`, `routes/web.php`, `composer.json`.
+- Tabbed `/reports` page (not separate routes per report) with 8 live-database reports: Master list, Appraisal, Pending, Status, Municipality, CENRO, Rental, Processing.
+- Shared URL-bound filters: status, municipality, CENRO, source year, date range, incomplete-only.
+- Excel (`maatwebsite/excel`), PDF (`barryvdh/laravel-dompdf`), and Print exports follow active filters, include all filtered rows (not just the current page), and log `report.exported`.
+- Appraisal export follows the Annex A layout (`Annex A` / CY header, grouped `Location` columns, numbered rows, `m-d-Y` dates, blank missing cells). URL-bound `split` (`splitByYear`, default ON) splits Excel sheets, PDF sections, and Print views by source year; `Provisional Permit No.` stays in exports but is hidden on-screen.
+- Date parsing/casting fix in `ReportService` and blank-missing normalization in exports/templates; missing markers no longer leak into dates or cells.
 
-### 2) Archived permanent delete (safe workflow)
-**Files:** `app/Services/Applications/ApplicationWorkflow.php`, `resources/views/pages/applications/⚡index.blade.php`, `tests/Feature/ApplicationRegisterTest.php`
+### 3) Reports table UX and mobile polish
+- Desktop: first 2 columns sticky on every report table (`ResizeObserver` measures column 1 for column 2 `left`, higher z-index on column 1). Appraisal/Master list on-screen frozen pair is `Application No.` + occupant; `Actual Use`/`Type` scrolls. Exports keep original column order.
+- 15 rows/page with URL-bound `page` reset on tab/filter/split changes; uniform `Showing X–Y of Z records` footer and Laravel paginator links; summaries/exports use full filtered results.
+- Mobile: no whole-page horizontal scroll on `/dashboard`, `/rental`, `/location`, `/applications`, `/reports`; mobile card style for tables; Applications cards made uniform with Rental/Location/Reports (`space-y-3 p-4 md:hidden` + `article.rounded-xl border border-line-200 bg-parchment-50/60 p-4`); 2-column KPI grids; collapsible `Filters` toggle with active count badge and Clear action (collapsed by default on mobile, desktop unchanged); dashboard chart polish.
 
-- Added permanent delete for **archived records only**.
-- `ApplicationWorkflow::deleteArchived()` guards non-archived records, runs in a transaction with row lock, logs `application.deleted` activity, then `forceDelete()`.
-- UI delete button appears only for archived/trashed rows (desktop + mobile) on the Archived tab list.
-- Replaced JS `wire:confirm` with an in-page confirmation modal (application number, irreversible warning, Cancel / Delete permanently, loading state, backdrop close).
-- Delete button uses existing danger theme tokens (`danger-600`/`danger-50`) and turns solid red on hover.
-- Pagination remains the shared paginator for Active/Archived results (`$applications->links()` renders when pages exist).
+### 4) Earlier Phase 5 reminders
+- Applications register: URL-bound search/filters/sorting/pagination, Active/Archived tabs, compact mobile sort, truncated long occupant names with hover title.
+- Archived permanent delete with confirmation modal and `application.deleted` activity log (`ApplicationWorkflow::deleteArchived()` guards non-archived rows).
+- Annual rental formula: `total_land_area × market_zonal_value × 3%` + `improvement_value × 1%`, with manual edit and mismatch warning.
 
-### 3) Rental/appraisal/form support (included in pushed commit `a3d40ee`)
-**Files:** `app/Models/Application.php`, `app/Services/Applications/AnnualRentalCalculator.php`, `resources/views/pages/applications/⚡form.blade.php`, `resources/views/pages/applications/⚡show.blade.php`, `database/migrations/2026_12_15_085243_add_appraisal_inputs_to_applications_table.php`, `database/factories/ApplicationFactory.php`, `tests/Feature/ApplicationFormTest.php`, `tests/Feature/ApplicationRecordTest.php`, `tests/Unit/AnnualRentalCalculatorTest.php`
-
-- Annual rental formula (confirmed): **Land appraisal = total_land_area × market_zonal_value × 3%**; **Improvement appraisal = improvement_value (total) × 1%**; **Annual rental = land appraisal + improvement appraisal**.
-- Inputs: land area, market/zonal value, improvement (total value). Annual rental may be manually edited for validation (mismatch warning shown).
-- Barangay is a text input with datalist suggestions scoped to selected municipality; municipality required before barangay; save resolves/creates barangay within selected municipality (normalized).
-
-## Verification Run (local)
+## Verification Run
+- `php artisan test --compact` — **120 passed, 632 assertions**.
+- Targeted: `ReportsTest.php` + `AppraisalReportTest.php` (10 passed, 64 assertions), `ApplicationRegisterTest.php` (14 passed, 57 assertions), `AuthenticationTest.php` (11 passed, 53 assertions).
 - `vendor/bin/pint --dirty --format agent` — pass.
-- `php artisan test --compact tests/Feature/ApplicationFormTest.php tests/Feature/ApplicationRegisterTest.php tests/Feature/ApplicationRecordTest.php tests/Unit/AnnualRentalCalculatorTest.php` — **39 passed (183 assertions)**.
-- Earlier session checks also passed: full suite `php artisan test --compact` (84 passed, 405 assertions) and `composer run types:check` (PHPStan clean).
-
-## CI Fix
-- **Issue:** GitHub Actions `tests.yml` ran a MySQL-configured project but had no MySQL service; `composer setup` / tests need MySQL.
-- **Fix (`.github/workflows/tests.yml`):** added `mysql:8.0` service (healthcheck, `penro_foreshore_db`) and a step to create `penro_foreshore_db_test`; kept existing setup/test commands.
-- Pushed as `115c2d7`.
+- `npm run build` — pass (`public/hot` absent for phone testing).
 
 ## Important Notes / Constraints
 - Manual statuses are fixed to the 8 approved values: Pending; Received by PENRO; Released from PENRO; Received by RO; Approved Appraisal; On Hold; Returned / For Compliance; Completed.
-- No fabricated records/coordinates/official values; no hardcoded dashboard figures.
+- No fabricated records/coordinates/official values; no hardcoded dashboard or report figures.
 - `application_number` is not globally unique; import idempotency uses `source_year + source_sheet + application_number`; sync uses `public_id`.
-- Permanent delete is irreversible and only for archived records (UI + service guard + activity log).
-- Migration `2026_12_15_085243_add_appraisal_inputs_to_applications_table.php` must be run in environments that deploy this commit.
+- Missing values show `—` in UI and blank in Annex A-style exports; only active records count; archived excluded.
+- Workbooks (`Summary of Appraisal.xlsx`, `foreshore report.xlsx`) are reference data and stay out of version control.
+- Single administrator only; no default password in version control. Admin password reset locally to the value supplied by the administrator.
 
 ## Suggested Next Checks
-1. Confirm GitHub Actions is green after commit `115c2d7`.
-2. Hard-refresh `/applications` and verify: rows visible on desktop, Active/Archived tabs, sort headers, long occupant truncation + hover, archived delete modal (Cancel/Delete permanently), and delete hover red.
-3. Run `php artisan migrate` in target environments for the appraisal-input migration.
+1. Hard-refresh `/applications` and `/reports` on desktop and phone; verify card layout, collapsible mobile filters, sticky columns, 15-row pagination, and Annex A exports.
+2. Phase 8: design offline/PWA storage, outbox, sync API, conflict resolution, device registration, and dashboard sync-status widget.

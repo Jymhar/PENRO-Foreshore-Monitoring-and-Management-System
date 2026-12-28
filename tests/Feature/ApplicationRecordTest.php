@@ -222,3 +222,36 @@ it('restores an archived record', function () {
         'user_id' => $this->administrator->id,
     ]);
 });
+
+it('permanently deletes an archived application from the record page', function () {
+    $this->application->delete();
+
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.show', ['application' => $this->application->public_id])
+        ->call('deleteArchived')
+        ->assertRedirect(route('applications.index', ['tab' => 'archived']));
+
+    $this->assertDatabaseMissing('applications', [
+        'id' => $this->application->id,
+    ]);
+
+    $this->assertDatabaseHas('activity_logs', [
+        'action' => 'application.deleted',
+        'subject_id' => $this->application->id,
+        'user_id' => $this->administrator->id,
+    ]);
+});
+
+it('does not permanently delete an active application from the record page', function () {
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.show', ['application' => $this->application->public_id])
+        ->call('deleteArchived')
+        ->assertNoRedirect();
+
+    $this->assertDatabaseHas('applications', [
+        'id' => $this->application->id,
+        'deleted_at' => null,
+    ]);
+});

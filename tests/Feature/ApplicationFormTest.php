@@ -29,6 +29,7 @@ it('renders the create form for the administrator', function () {
         ->assertOk()
         ->assertSee('New application')
         ->assertSee('Application number')
+        ->assertSee('Source year')
         ->assertSee('Create application');
 });
 
@@ -47,6 +48,7 @@ it('creates an application with an initial status history entry', function () {
         ->set('dateOfApplication', '2026-01-15')
         ->set('annualRental', '5000.00')
         ->set('provisionalPermitNumber', 'R8-028-2026 (PSL)')
+        ->set('sourceYear', '2022')
         ->set('applicationStatusId', (string) $this->pending->id)
         ->set('remarks', 'Recorded from the intake form.')
         ->call('save')
@@ -66,6 +68,7 @@ it('creates an application with an initial status history entry', function () {
         ->and($application->date_of_application?->format('Y-m-d'))->toBe('2026-01-15')
         ->and($application->annual_rental)->toBe('5000.00')
         ->and($application->provisional_permit_number)->toBe('R8-028-2026 (PSL)')
+        ->and($application->source_year)->toBe(2022)
         ->and($application->remarks)->toBe('Recorded from the intake form.')
         ->and($application->application_status_id)->toBe($this->pending->id)
         ->and($application->version)->toBe(1);
@@ -90,6 +93,7 @@ it('computes annual rental from land area, market zonal value, and total improve
 
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 555555-01')
+        ->set('sourceYear', '2026')
         ->set('totalLandArea', '100')
         ->set('marketZonalValue', '500')
         ->set('improvementValue', '20000')
@@ -109,6 +113,7 @@ it('allows a manual annual rental override and still stores appraisal inputs', f
 
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 555555-02')
+        ->set('sourceYear', '2026')
         ->set('totalLandArea', '100')
         ->set('marketZonalValue', '500')
         ->set('improvementValue', '20000')
@@ -129,7 +134,7 @@ it('validates the required application number and status', function () {
     Livewire::test('pages::applications.form')
         ->set('applicationStatusId', '')
         ->call('save')
-        ->assertHasErrors(['applicationNumber', 'applicationStatusId']);
+        ->assertHasErrors(['applicationNumber', 'applicationStatusId', 'sourceYear']);
 
     expect(Application::query()->count())->toBe(0);
 });
@@ -139,6 +144,7 @@ it('rejects numeric fields that are not numbers', function () {
 
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 123456-01')
+        ->set('sourceYear', '2026')
         ->set('totalLandArea', 'one hundred')
         ->set('marketZonalValue', 'bad')
         ->set('improvementValue', 'bad')
@@ -154,6 +160,7 @@ it('requires a municipality before entering a barangay name', function () {
 
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 654321-01')
+        ->set('sourceYear', '2026')
         ->set('barangayName', 'Tunga-tunga')
         ->call('save')
         ->assertHasErrors('barangayName');
@@ -178,6 +185,7 @@ it('creates a new barangay on save when the typed name does not exist in the sel
 
     Livewire::test('pages::applications.form')
         ->set('applicationNumber', 'FLA No. 700001-01')
+        ->set('sourceYear', '2026')
         ->set('municipalityId', (string) $this->municipality->id)
         ->set('barangayName', 'Bagong Barangay')
         ->call('save')
@@ -213,6 +221,7 @@ it('updates record details without rewriting the status history', function () {
     $application = Application::factory()->for($this->pending, 'applicationStatus')->create([
         'application_number' => 'FLA No. 888888-01',
         'actual_occupant' => 'Old Occupant',
+        'source_year' => 2026,
     ]);
 
     ApplicationStatusLog::factory()->for($application)->create([
@@ -226,6 +235,7 @@ it('updates record details without rewriting the status history', function () {
     Livewire::test('pages::applications.form', ['application' => $application->public_id])
         ->assertSet('editing', true)
         ->assertSet('applicationNumber', 'FLA No. 888888-01')
+        ->assertSet('sourceYear', '2026')
         ->set('actualOccupant', 'Updated Occupant')
         ->set('annualRental', '15000.00')
         ->call('save')
@@ -255,4 +265,46 @@ it('does not allow archived records to be edited', function () {
     $this->actingAs($this->administrator)
         ->get(route('applications.edit', $application))
         ->assertNotFound();
+});
+
+it('requires a valid source year', function () {
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.form')
+        ->set('applicationNumber', 'FLA No. 123456-99')
+        ->set('sourceYear', '22')
+        ->call('save')
+        ->assertHasErrors(['sourceYear']);
+
+    Livewire::test('pages::applications.form')
+        ->set('applicationNumber', 'FLA No. 123456-99')
+        ->set('sourceYear', 'abcd')
+        ->call('save')
+        ->assertHasErrors(['sourceYear']);
+
+    Livewire::test('pages::applications.form')
+        ->set('applicationNumber', 'FLA No. 123456-99')
+        ->set('sourceYear', '1899')
+        ->call('save')
+        ->assertHasErrors(['sourceYear']);
+
+    expect(Application::query()->count())->toBe(0);
+});
+
+it('updates the source year on an existing record', function () {
+    $application = Application::factory()->for($this->pending, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 202200-01',
+        'source_year' => 2022,
+    ]);
+
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.form', ['application' => $application->public_id])
+        ->assertSet('sourceYear', '2022')
+        ->set('sourceYear', '2023')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('applications.show', $application));
+
+    expect($application->refresh()->source_year)->toBe(2023);
 });

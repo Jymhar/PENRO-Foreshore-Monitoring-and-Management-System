@@ -150,6 +150,30 @@ it('filters records with missing core values', function () {
         ->assertDontSee($complete->application_number);
 });
 
+it('filters records with missing annual rental', function () {
+    $withRental = Application::factory()->for($this->pending, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 000010-03',
+        'annual_rental' => 1250.50,
+        'total_land_area' => null,
+        'municipality_id' => null,
+        'date_of_application' => null,
+    ]);
+
+    $missingRental = Application::factory()->for($this->pending, 'applicationStatus')->withoutRental()->create([
+        'application_number' => 'FLA No. 000010-04',
+    ]);
+
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.index')
+        ->set('missingRentalOnly', true)
+        ->assertSee($missingRental->application_number)
+        ->assertDontSee($withRental->application_number);
+
+    Livewire::test('pages::applications.index')
+        ->assertSeeHtml('Only records with no annual rental');
+});
+
 it('separates active and archived records with tabs', function () {
     $active = Application::factory()->for($this->pending, 'applicationStatus')->create([
         'application_number' => 'FLA No. 000020-01',
@@ -276,4 +300,24 @@ it('does not permanently delete an active application from the register action',
         'id' => $active->id,
         'deleted_at' => null,
     ]);
+});
+
+it('shows a 2022 source year in the filter and filters the register by it', function () {
+    Application::factory()->for($this->pending, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 2022-0001',
+        'source_year' => 2022,
+    ]);
+
+    Application::factory()->for($this->completed, 'applicationStatus')->create([
+        'application_number' => 'FLA No. 2026-0001',
+        'source_year' => 2026,
+    ]);
+
+    $this->actingAs($this->administrator);
+
+    Livewire::test('pages::applications.index')
+        ->assertSee('CY 2022')
+        ->set('year', '2022')
+        ->assertSee('FLA No. 2022-0001')
+        ->assertDontSee('FLA No. 2026-0001');
 });
