@@ -7,6 +7,7 @@ use App\Models\ApplicationRemark;
 use App\Models\ApplicationStatus;
 use App\Models\ApplicationStatusLog;
 use App\Models\User;
+use App\Services\Sync\SyncChangeRecorder;
 use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +17,10 @@ use Illuminate\Validation\ValidationException;
  */
 final class ApplicationWorkflow
 {
-    public function __construct(private ActivityLogger $activityLogger) {}
+    public function __construct(
+        private ActivityLogger $activityLogger,
+        private SyncChangeRecorder $syncChangeRecorder,
+    ) {}
 
     public function changeStatus(
         Application $application,
@@ -59,6 +63,7 @@ final class ApplicationWorkflow
                 "Application {$current->application_number} changed from {$fromName} to {$toStatus->name}.",
                 $actor,
             );
+            $this->syncChangeRecorder->record($current);
 
             return $log;
         });
@@ -87,6 +92,8 @@ final class ApplicationWorkflow
     public function archive(Application $application, User $actor): void
     {
         DB::transaction(function () use ($application, $actor): void {
+            $application->version = (int) $application->version + 1;
+            $application->save();
             $application->delete();
 
             $this->activityLogger->log(
@@ -95,6 +102,7 @@ final class ApplicationWorkflow
                 "Application {$application->application_number} was archived.",
                 $actor,
             );
+            $this->syncChangeRecorder->record($application);
         });
     }
 
@@ -102,6 +110,8 @@ final class ApplicationWorkflow
     {
         DB::transaction(function () use ($application, $actor): void {
             $application->restore();
+            $application->version = (int) $application->version + 1;
+            $application->save();
 
             $this->activityLogger->log(
                 'application.restored',
@@ -109,6 +119,7 @@ final class ApplicationWorkflow
                 "Application {$application->application_number} was restored.",
                 $actor,
             );
+            $this->syncChangeRecorder->record($application);
         });
     }
 

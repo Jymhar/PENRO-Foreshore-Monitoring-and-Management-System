@@ -14,7 +14,7 @@ Last updated: 2026-12-28
 | 5 | Application management | **Core complete; exports pending** |
 | 6 | Location and rental monitoring | **Complete (6a location + 6b rental)** |
 | 7 | Reports and analytics | **Complete** |
-| 8 | Offline functionality and synchronization | Not started |
+| 8 | Offline functionality and synchronization | **8a complete (sync API & device auth); 8b–8d pending** |
 | 9 | Security and testing review | Not started |
 | 10 | Deployment | Not started |
 
@@ -314,7 +314,7 @@ Thirty feature tests cover register authentication, listing, the workspace navig
 
 - Authentication, the administrative shell, dashboard analytics, the application register with detail and workflow pages, the initial workbook import, and Phase 7 reports/exports exist; offline/PWA capability does not.
 - The dashboard reads stored records only; it has no sync-status widget until Phase 8.
-- Excel (`maatwebsite/excel`) and PDF (`barryvdh/laravel-dompdf`) dependencies are installed for report exports; charting is inline SVG/CSS and the importer uses PHP's built-in zip/XML extensions. Sanctum is not installed.
+- Excel (`maatwebsite/excel`), PDF (`barryvdh/laravel-dompdf`), and Sanctum (`laravel/sanctum`) dependencies are installed for report exports and device-authenticated sync; charting is inline SVG/CSS and the importer uses PHP's built-in zip/XML extensions.
 - Location lookup data and workbook records are imported (37 applications, 13 municipalities, 26 barangays, 2 CENROs). The current development database holds the imported register.
 - The `CM` / `CSJ` CENRO mapping is confirmed as CENRO Maasin and CENRO San Juan. All CY 2022–2026 sheets are in scope; CY 2022 is empty in the source.
 - Source rows with date-order inconsistencies and return-related remarks are preserved and surfaced in the record's needs-review panel; they need manual decisions, not automatic correction.
@@ -392,10 +392,42 @@ npm run build                                                       → passed (
 vendor/bin/pint --dirty --format agent                               → passed
 ```
 
+## Phase 8a — server sync API and device authentication
+
+Completed on 2026-12-28.
+
+### Installed packages and schema
+
+- Installed `laravel/sanctum` v4.5.0; published `personal_access_tokens`, created `sync_operations`, and added a monotonic `sync_changes` log plus a precision increase on `applications.updated_at`.
+- `RegisteredDevice` now uses `HasApiTokens` and acts as the Sanctum tokenable with the `sync` ability; `SyncChange` and `SyncOperation` models were added.
+
+### Endpoints and protocol
+
+- `SyncDeviceService` registers, renames, and revokes devices with `device.registered`, `device.renamed`, and `device.revoked` activity logs. Registration issues a single-use plain token in the HttpOnly `penro_sync_device` cookie (SameSite=Lax, Secure on HTTPS; exempted from cookie encryption); the token is never written to `localStorage`.
+- `ResolveDeviceToken` promotes the cookie to a Bearer header; `EnsureActiveDevice` verifies the `RegisteredDevice` tokenable, `sync` ability, non-revoked status, and same-origin CSRF for cookie-based unsafe requests. `RateLimiter::for('sync')` limits requests to 60/min per credential or IP.
+- `app/Http/Controllers/SyncController.php` and `routes/api.php` expose `/api/v1/sync/device`, `/pull`, `/push`, `/conflicts`, and `/conflicts/{conflict}`; device registration is at `POST /api/v1/sync/device/register`.
+- `SyncService` implements a cursor over `sync_changes` (including archived markers), idempotent ordered push via `operation_id` and `public_id`, version-based conflict creation and resolution (`server`, `local`, `merged` with staleness guard), and `sync_logs` audit entries.
+- `ApplicationWriter` and `ApplicationWorkflow` append to `sync_changes` on every create, update, status change, archive, and restore, and increment `version` on archive/restore. `SyncChangeRecorder::backfill()` seeds the log once for existing records on the first pull.
+
+### Tests and verification
+
+```text
+php artisan test --compact tests/Feature/SyncApiTest.php → 9 passed, 98 assertions
+php artisan test --compact                               → 129 passed, 731 assertions
+vendor/bin/pint --dirty --format agent                     → passed
+```
+
+Coverage: HttpOnly device registration, revoked-device rejection, ability and session-auth rejection, cookie same-origin enforcement, pull cursor/backfill/archived markers, idempotent create replay, version-matched update/archive/restore, stale conflict and merged/server resolution, status-change logging, validation rejection, and `sync_logs` audit.
+
+### Deliberately not done yet
+
+- No PWA manifest, service worker, IndexedDB local store, offline UI, outbox client, or dashboard sync widget (Phase 8b–8d).
+- Permanent delete of an archived application removes its `sync_changes` rows by foreign-key cascade; a tombstone strategy will be added if clients retain permanently deleted records.
+
 ## Next steps
 
-1. Update and commit Phase 7 documentation and code; verify on phone after a hard refresh.
-2. Begin Phase 8: offline/PWA support (cached assets, IndexedDB, local CRUD, outbox, sync API, conflict handling, device registration, and dashboard sync-status widget).
+1. Confirm the Phase 8b–8d scope: offline create/edit/status/archive directly on existing `/applications` pages versus a staged read-only local cache first, and whether to plan an HTTPS dev option for phone PWA testing.
+2. Implement Phase 8b–8d: PWA shell/manifest/service worker, IndexedDB and outbox, offline UI and conflict review, plus dashboard sync-status widget.
 3. Keep the importer dry run available for re-verification before any future workbook refresh.
 4. Phase 9 security/testing review, then Phase 10 deployment.
 
@@ -411,3 +443,4 @@ vendor/bin/pint --dirty --format agent                               → passed
 | 2026-12-14 | Phase 5 core complete: application register with URL-bound search, filters, sorting, pagination, and archive scope; record page with status history, notes, and a data-quality review panel; create/edit form with municipality-scoped barangays and duplicate-number warning; transactional writer and workflow services with audit logging; archive/restore. 30 new feature tests, 76 passing tests overall. |
 | 2026-12-16 | Phase 6 complete: Location monitoring (Leaflet/OSM, 19 sourced municipality reference points, bounded Southern Leyte map, filters, deep links, coordinate locator) and Rental monitoring (municipality/CENRO totals, missing-rental visibility, register deep links). Added dedicated register `missing-rental` filter. 97 passing tests overall. |
 | 2026-12-28 | Phase 7 complete: tabbed `/reports` with eight live reports, shared URL-bound filters, Excel/PDF/Print exports with `report.exported` audit logging, Annex A appraisal export with split-by-year option, sticky two-column desktop tables, 15-row pagination, and uniform mobile cards/filters/KPI grids. Fixed date/empty-value handling and admin password reset. 120 passing tests, 632 assertions. |
+| 2026-12-28 | Phase 8a complete: Sanctum device registration/rename/revoke with HttpOnly cookie, `/api/v1/sync/*` pull/push/conflicts endpoints, monotonic `sync_changes` cursor, ULID idempotency and version-based conflicts, `sync_logs` audit, and 9 sync feature tests. 129 passing tests, 731 assertions. |

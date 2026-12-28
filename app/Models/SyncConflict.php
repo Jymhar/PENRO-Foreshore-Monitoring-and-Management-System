@@ -41,6 +41,11 @@ class SyncConflict extends Model
         ];
     }
 
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
+    }
+
     public function isOpen(): bool
     {
         return $this->status === 'open';
@@ -59,7 +64,7 @@ class SyncConflict extends Model
      */
     public function application(): BelongsTo
     {
-        return $this->belongsTo(Application::class);
+        return $this->belongsTo(Application::class)->withTrashed();
     }
 
     /**

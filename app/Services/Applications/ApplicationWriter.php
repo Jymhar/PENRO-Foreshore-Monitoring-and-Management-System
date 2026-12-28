@@ -5,6 +5,7 @@ namespace App\Services\Applications;
 use App\Models\Application;
 use App\Models\ApplicationStatusLog;
 use App\Models\User;
+use App\Services\Sync\SyncChangeRecorder;
 use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class ApplicationWriter
 {
-    public function __construct(private ActivityLogger $activityLogger) {}
+    public function __construct(
+        private ActivityLogger $activityLogger,
+        private SyncChangeRecorder $syncChangeRecorder,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $attributes
@@ -41,6 +45,7 @@ final class ApplicationWriter
                 "Application {$application->application_number} was created.",
                 $actor,
             );
+            $this->syncChangeRecorder->record($application);
 
             return $application;
         });
@@ -62,6 +67,7 @@ final class ApplicationWriter
                 "Application {$application->application_number} was updated.",
                 $actor,
             );
+            $this->syncChangeRecorder->record($application);
 
             return $application;
         });

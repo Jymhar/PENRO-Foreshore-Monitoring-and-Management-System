@@ -6,15 +6,16 @@
 - **Repo:** https://github.com/Jymhar/PENRO-Foreshore-Monitoring-and-Management-System.git (`main`)
 
 ## Current State
-- Local `master` contains the Phase 7 and mobile-polish work; this commit brings the working tree current with `docs/DEVELOPMENT_PROGRESS.md` and `docs/PROJECT_OVERVIEW.md`.
+- Phase 7 + mobile polish committed as `646cc05` and pushed to `origin/main`; Phase 8a server sync API and device auth are implemented on top of it.
+- Sanctum v4.5.0 installed; migrations `sync_operations`, `personal_access_tokens`, `sync_changes`, and `applications.updated_at` precision increase are migrated in the local MySQL DB.
 - CI (`.github/workflows/tests.yml`) provisions `mysql:8.0` and creates `penro_foreshore_db_test`.
 - Development database `penro_foreshore_db` holds 37 active imported applications from `Summary of Appraisal.xlsx`, 0 archived, 13 municipalities, 26 barangays, 2 CENROs, and one administrator (`admin@gmail.com`).
 - Phone/LAN testing uses `php artisan serve --host=0.0.0.0 --port=8000` with `public/hot` absent; hard-refresh the phone after `npm run build`.
 
 ## Phase Status (from docs/DEVELOPMENT_PROGRESS.md)
 - **Completed:** Phase 1, Phase 2 (schema/import baseline), Phase 3, Phase 4, Phase 4b, Phase 5 core, Phase 6, Phase 7.
-- **Current phase:** Phase 7 complete — next is Phase 8 (offline/PWA and sync), then Phase 9 (security/testing review) and Phase 10 (deployment).
-- **Pending:** Settings module, device registration/auditing, single-record export, and Phase 8 offline/PWA.
+- **Current phase:** Phase 8a complete (server sync API & device auth) — next is Phase 8b–8d (PWA shell, IndexedDB/outbox, offline UI & conflict review, dashboard sync widget), then Phase 9 and Phase 10.
+- **Pending:** Settings module, device UI for registration/revocation, single-record export, and Phase 8b–8d offline/PWA.
 
 ## What Was Completed Since Phase 5
 
@@ -42,8 +43,8 @@
 - Annual rental formula: `total_land_area × market_zonal_value × 3%` + `improvement_value × 1%`, with manual edit and mismatch warning.
 
 ## Verification Run
-- `php artisan test --compact` — **120 passed, 632 assertions**.
-- Targeted: `ReportsTest.php` + `AppraisalReportTest.php` (10 passed, 64 assertions), `ApplicationRegisterTest.php` (14 passed, 57 assertions), `AuthenticationTest.php` (11 passed, 53 assertions).
+- `php artisan test --compact` — **129 passed, 731 assertions**.
+- Targeted: `SyncApiTest.php` (9 passed, 98 assertions); `ReportsTest.php` + `AppraisalReportTest.php` (10 passed, 64 assertions), `ApplicationRegisterTest.php` (14 passed, 57 assertions), `AuthenticationTest.php` (11 passed, 53 assertions).
 - `vendor/bin/pint --dirty --format agent` — pass.
 - `npm run build` — pass (`public/hot` absent for phone testing).
 
@@ -57,4 +58,5 @@
 
 ## Suggested Next Checks
 1. Hard-refresh `/applications` and `/reports` on desktop and phone; verify card layout, collapsible mobile filters, sticky columns, 15-row pagination, and Annex A exports.
-2. Phase 8: design offline/PWA storage, outbox, sync API, conflict resolution, device registration, and dashboard sync-status widget.
+2. Confirm Phase 8b–8d scope: offline create/edit/status/archive directly on existing `/applications` pages vs staged read-only cache first, and whether to plan an HTTPS dev option for phone PWA testing.
+3. Implement Phase 8b–8d PWA shell, IndexedDB/outbox, offline UI, conflict review, and dashboard sync-status widget on top of the Phase 8a API.

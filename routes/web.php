@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\ReportExportController;
+use App\Http\Controllers\SyncController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -61,3 +62,7 @@ Route::livewire('/applications/{application}', 'pages::applications.show')
 Route::livewire('/applications/{application}/edit', 'pages::applications.form')
     ->middleware('auth')
     ->name('applications.edit');
+
+Route::post('/api/v1/sync/device/register', [SyncController::class, 'registerDevice'])
+    ->middleware(['auth', 'throttle:sync'])
+    ->name('sync.device.register');

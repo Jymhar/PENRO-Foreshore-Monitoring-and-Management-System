@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
-use Database\Factories\RegisteredDeviceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
 
 #[Fillable([
     'public_id',
@@ -21,8 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class RegisteredDevice extends Model
 {
-    /** @use HasFactory<RegisteredDeviceFactory> */
-    use HasFactory, HasPublicId;
+    /** @use HasApiTokens<PersonalAccessToken> */
+    use HasApiTokens, HasFactory, HasPublicId;
 
     /**
      * @return array<string, string>

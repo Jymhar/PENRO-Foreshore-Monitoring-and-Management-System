@@ -35,7 +35,7 @@ The system replaces manual Excel-based monitoring of foreshore lease application
 | Reports | Master list, appraisal, pending, status, municipality, CENRO, rental, processing; Excel/PDF/print | Complete: tabbed `/reports` with shared URL-bound filters, Annex A-style appraisal exports, split-by-year option, sticky desktop columns, 15-row pagination, and mobile cards |
 | Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Application create/update/status/note/archive/restore, authentication actions, and `report.exported` audited; device auditing pending |
 | Settings | Profile, statuses, municipalities, barangays, CENROs, devices, backup configuration, system information | Not started |
-| Offline/PWA | Installable app, cached assets, IndexedDB, local CRUD, outbox, sync API, conflicts | Not started |
+| Offline/PWA | Installable app, cached assets, IndexedDB, local CRUD, outbox, sync API, conflicts | 8a sync API & device auth complete; PWA shell, local store, and offline UI pending |
 
 ## Operational terminology
 

@@ -1,6 +1,25 @@
 # Offline Synchronization Design
 
-> **Status: Planned for Phase 8.** Nothing in this document is implemented yet. It defines the contract that the schema and application services must support.
+> **Status: Phase 8a implemented (server sync API & device auth); 8b–8d pending.** This document defines the full contract; the server-side protocol in "Implemented Phase 8a endpoints" is live.
+
+## Implemented Phase 8a endpoints
+
+Installed `laravel/sanctum` v4.5.0. Device credentials are `PersonalAccessToken` records whose `tokenable` is a `RegisteredDevice` with the single `sync` ability. Registration (`POST /api/v1/sync/device/register`, session-authenticated) returns the plain token once in an HttpOnly, SameSite=Lax cookie `penro_sync_device` (Secure on HTTPS); the token is never written to `localStorage`. Subsequent `/api/v1/sync/*` requests authenticate with that cookie (same-origin CSRF check on unsafe methods) or an `Authorization: Bearer` header. All sync routes are throttled (`throttle:sync`, 60 requests/minute per credential or IP) and every payload is validated server-side.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/sync/device/register` | Register the signed-in administrator's device and issue the HttpOnly credential |
+| `GET` | `/api/v1/sync/device` | Current device, open conflict count, last sync log |
+| `PATCH` | `/api/v1/sync/device` | Rename the device |
+| `DELETE` | `/api/v1/sync/device` | Revoke the device, delete its tokens, forget the cookie |
+| `GET` | `/api/v1/sync/pull` | Pull changed applications and fresh lookups with a cursor |
+| `POST` | `/api/v1/sync/push` | Push an ordered batch of up to 50 operations |
+| `GET` | `/api/v1/sync/conflicts` | List open conflicts for the device |
+| `POST` | `/api/v1/sync/conflicts/{conflict}` | Resolve a conflict (`server`, `local`, or `merged`) |
+
+Pull uses a monotonic `sync_changes` change log, not `updated_at`: every server write through `ApplicationWriter`, `ApplicationWorkflow`, or the sync push services appends a row with `(application_id, version, deleted_at)`. The cursor is base64-encoded `{"id": <last change id>}`; a pull returns changes with `id > cursor`, including archived (`deleted_at`) markers, deduplicated to the latest version per application, together with `has_more`, the next `cursor`, lookups, and `server_time`. The log is backfilled once from existing applications on first pull.
+
+Push operations are `create`, `update`, `archive`, `restore`, and `status_change`. Each has an `operation_id` (ULID) recorded in `sync_operations`; replaying the same `operation_id` returns the original response with `replayed: true`, and creating with an existing `public_id` returns `duplicate` with the server copy. Version-matched writes increment `version` and append a `sync_changes` row; stale `base_version` writes create a `sync_conflicts` row and never overwrite the server record. Conflict resolution with `local` or `merged` requires `base_version` to equal the current server version (otherwise HTTP 409 `stale`); resolution increments the version and writes `sync.conflict_resolved`. Every pull and push writes a `sync_logs` audit row.
 
 ## Goals
 
@@ -66,10 +85,10 @@ The outbox is written in the same IndexedDB transaction as the local record chan
 
 ### Pull
 
-1. Client sends its last successful cursor and known schema version.
-2. Server returns records changed after the cursor, including deleted/archived markers, plus the next cursor.
+1. Client sends its last successful cursor (`{"id": <sync_changes.id>}`) and known schema version.
+2. Server returns records changed after the cursor from `sync_changes`, including deleted/archived markers, plus the next cursor and `has_more`.
 3. Client applies changes only if the server version is newer than its local synchronized version.
-4. Lookups and statuses are refreshed on a slower cadence or when their version changes.
+4. Lookups and statuses are returned with each pull and may be refreshed on a slower cadence.
 
 ### Push
 
