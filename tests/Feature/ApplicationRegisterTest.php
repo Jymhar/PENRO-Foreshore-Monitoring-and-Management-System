@@ -302,6 +302,33 @@ it('does not permanently delete an active application from the register action',
     ]);
 });
 
+it('includes the offline and PWA shell hooks on the register page', function () {
+    $this->actingAs($this->administrator)
+        ->get(route('applications.index'))
+        ->assertOk()
+        ->assertSee('name="csrf-token"', false)
+        ->assertSee('manifest.webmanifest', false)
+        ->assertSee('id="offline-workspace"', false)
+        ->assertSee('id="offline-modal-root"', false)
+        ->assertSee('data-open-sync', false);
+});
+
+it('ships a web app manifest with installable icons and offline fallback files', function () {
+    $manifest = json_decode(file_get_contents(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($manifest['start_url'])->toBe('/applications')
+        ->and($manifest['scope'])->toBe('/')
+        ->and($manifest['icons'])->toBeArray();
+
+    foreach (['sw.js', 'offline.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'] as $asset) {
+        expect(is_file(public_path($asset)))->toBeTrue();
+    }
+
+    foreach ($manifest['icons'] as $icon) {
+        expect(is_file(public_path(ltrim($icon['src'], '/'))))->toBeTrue();
+    }
+});
+
 it('shows a 2022 source year in the filter and filters the register by it', function () {
     Application::factory()->for($this->pending, 'applicationStatus')->create([
         'application_number' => 'FLA No. 2022-0001',

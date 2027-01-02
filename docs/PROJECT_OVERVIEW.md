@@ -26,16 +26,16 @@ The system replaces manual Excel-based monitoring of foreshore lease application
 
 | Module | Scope | Status |
 |---|---|---|
-| Authentication | Admin login/logout, hashed passwords, sessions, rate limiting, device registration | Login, logout, throttling, and audit logging complete; device registration pending |
-| Dashboard | Live counts, area/rental totals, charts, recent updates, attention list, sync status | Counts, status distribution, area/rental totals with missing-value counts, attention list, recent status changes complete; sync status pending |
-| Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Register, detail, create/edit, archive/restore, search, filter, sort, and pagination complete; export pending |
-| Application tracking | Eight manual statuses, status history, remarks, timestamps | Complete: append-only status history with actor and timestamp, administrative notes, and data-quality flags for imported anomalies |
+| Authentication | Admin login/logout, hashed passwords, sessions, rate limiting, device registration | Complete: login, logout, throttling, audit logging, and Sanctum device registration/rename/revocation with `sync`-scoped tokens in an HttpOnly cookie |
+| Dashboard | Live counts, area/rental totals, charts, recent updates, attention list, sync status | Complete: live counts, status distribution, area/rental totals with missing-value counts, attention list, recent status changes, global open sync conflicts panel with review links, and header online/server-offline status with Sync button |
+| Application records | Create, view, edit, archive, restore, search, filter, sort, paginate, export | Complete: register, detail, create/edit, archive/restore, search, filter, sort, pagination, and offline CRUD/sync; Excel/PDF/Print exports are in Reports (Phase 7); single-record export from the register remains pending |
+| Application tracking | Eight manual statuses, status history, remarks, timestamps | Complete: append-only status history with actor and timestamp (online and synced `status_change` operations only), administrative notes, and data-quality flags for imported anomalies |
 | Location monitoring | Municipality/barangay/CENRO filters, counts, area totals, non-fabricated geographic presentation | Core complete (municipality reference-point map; no parcel boundaries) |
 | Rental monitoring | Annual rental totals, per-application and per-location summaries, missing-data visibility | Complete |
 | Reports | Master list, appraisal, pending, status, municipality, CENRO, rental, processing; Excel/PDF/print | Complete: tabbed `/reports` with shared URL-bound filters, Annex A-style appraisal exports, split-by-year option, sticky desktop columns, 15-row pagination, and mobile cards |
-| Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Application create/update/status/note/archive/restore, authentication actions, and `report.exported` audited; device auditing pending |
-| Settings | Profile, statuses, municipalities, barangays, CENROs, devices, backup configuration, system information | Not started |
-| Offline/PWA | Installable app, cached assets, IndexedDB, local CRUD, outbox, sync API, conflicts | 8a sync API & device auth complete; PWA shell, local store, and offline UI pending |
+| Activity logs | Administrative actions and exports with actor, timestamp, and record identifiers | Application create/update/status/note/archive/restore/delete, authentication actions, `report.exported`, `device.registered`, `device.renamed`, `device.revoked`, and `sync.conflict_resolved` audited; sync runs recorded in `sync_logs` |
+| Settings | Profile, statuses, municipalities, barangays, CENROs, devices, backup configuration, system information | Not started (device registration/rename/revocation is handled in the Sync & device modal rather than a Settings page) |
+| Offline/PWA | Installable app, cached assets, IndexedDB, local CRUD, outbox, sync API, conflicts | Complete (Phase 8, 2027-01-02): installable PWA manifest and icons, service worker shell and runtime caches with user-confirmed updates, IndexedDB cache and atomic outbox, offline `/applications` CRUD/status/archive/restore, device-authenticated sync API, and side-by-side conflict review |
 
 ## Operational terminology
 
@@ -94,6 +94,16 @@ Derived baseline statuses: Pending 1, Received by PENRO 4, Released from PENRO 5
 - Excel, PDF, and Print exports follow the active filters and include **all** filtered rows (not only the current 15-row page); each export writes a `report.exported` activity log.
 - The Appraisal export follows the Annex A layout (grouped `Location` headers, numbered rows, `m-d-Y` dates, blank cells for missing values) and supports a URL-bound `split` option for separate sheets by source year (`splitByYear` on by default). `Provisional Permit No.` is retained in exports while hidden on-screen.
 - Missing values render as `—` in the UI and as blanks in exports; only active records are counted, and archived records are excluded.
+
+### Offline, sync, and devices
+
+- **Online source of truth:** MySQL is authoritative. When online with a reachable server, `/applications` and all other Livewire pages query MySQL live and never read IndexedDB for screen data. IndexedDB (`penro_foreshore_offline`) is a local cache plus durable outbox used only when offline or when the server is unreachable (`GET /up` probe).
+- **Device authentication:** the administrator registers a browser/device online from the header **Sync** button; Sanctum issues a `sync`-ability token on the `RegisteredDevice` model stored only in the HttpOnly cookie `penro_sync_device` (`SameSite=Lax`, `Secure` on HTTPS, never in `localStorage` or IndexedDB). Cookies are promoted to Bearer headers by `ResolveDeviceToken` and guarded by `EnsureActiveDevice` (ability, revocation, `last_seen_at`, and same-origin checks on unsafe cookie requests). Rate limit `throttle:sync` is 60 requests/minute.
+- **Outbox and idempotency:** local creates, edits, status changes, archives, and restores write the record overlay and an `outbox` row (ULID `operation_id` and ULID `public_id`) in one IndexedDB transaction. Server caches each processed `operation_id` result and replays duplicates; `create` also deduplicates by `public_id`.
+- **Versions and conflicts:** integer `version` is incremented only by the server. Non-create operations send `base_version`; mismatches create `open` rows in `sync_conflicts` and never overwrite server data. Conflicts stay open until explicitly resolved (`server`, `local`, or `merged`) on the owning device, block further pushes for that record, and surface on the dashboard and side-by-side review modal.
+- **Append-only status:** `update` operations and field conflict resolutions can never change `application_status_id`. Status changes occur only on initial `create`, explicit `status_change` operations, or `status_change` conflict resolution, appending to `application_status_logs` (a same-status conflict resolution only bumps `version`).
+- **PWA shell:** installable web app manifest and icons; service worker precaches the app shell, compiled Vite CSS/JS, self-hosted fonts, and icons; network-first page navigations with cached/`offline.html` fallback; cache-first versioned static assets; `/api/` and `/livewire/` are never cached. A new service worker waits until the user confirms the update banner.
+- **Offline limits and device loss:** administrative notes (`application_remarks`), full online status-log history, new barangay creation, permanent deletion of archived records, and cross-device conflict resolution are online-only. Signing out purges IndexedDB and cached pages (after warning about unsynced work) and deletes the device's Sanctum tokens. Cross-device revocation blocks server access immediately, but a lost device that never reconnects cannot be remotely wiped and must rely on OS-level screen lock, passcode/biometrics, disk encryption, and separate user profiles (see `docs/OFFLINE_SYNC.md`).
 
 ### Data characteristics that affect the design
 

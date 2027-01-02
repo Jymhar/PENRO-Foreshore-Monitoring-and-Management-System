@@ -53,7 +53,13 @@ final class EnsureActiveDevice
 
     private function isCrossSiteCookieRequest(Request $request): bool
     {
-        if ($request->isMethodSafe() || $request->bearerToken() !== null) {
+        if ($request->isMethodSafe()) {
+            return false;
+        }
+
+        $fromCookie = (bool) $request->attributes->get('syncTokenFromCookie', false);
+
+        if (! $fromCookie && $request->bearerToken() !== null) {
             return false;
         }
 
@@ -66,10 +72,24 @@ final class EnsureActiveDevice
         $origin = $request->header('Origin');
 
         if ($origin === null || $origin === 'null') {
-            return false;
+            return $fromCookie && $site !== 'same-origin';
         }
 
-        return parse_url($origin, PHP_URL_HOST) !== $request->getHost()
-            || parse_url($origin, PHP_URL_PORT) !== $request->getPort();
+        $originHost = parse_url($origin, PHP_URL_HOST);
+        $originScheme = parse_url($origin, PHP_URL_SCHEME);
+        $originPort = parse_url($origin, PHP_URL_PORT);
+
+        if (! is_string($originHost) || $originHost === '') {
+            return true;
+        }
+
+        $scheme = is_string($originScheme) && $originScheme !== ''
+            ? strtolower($originScheme)
+            : strtolower($request->getScheme());
+        $port = is_int($originPort) ? $originPort : ($scheme === 'https' ? 443 : 80);
+
+        return strtolower($originHost) !== strtolower($request->getHost())
+            || $port !== $request->getPort()
+            || $scheme !== strtolower($request->getScheme());
     }
 }

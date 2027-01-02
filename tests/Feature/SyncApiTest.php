@@ -327,13 +327,13 @@ test('status change operations append a status log and cookie requests enforce s
         ->and(ApplicationStatusLog::query()->where('application_id', $application->id)->count())->toBe(1)
         ->and(ApplicationStatusLog::query()->where('application_id', $application->id)->sole()->remarks)->toBe('Received offline.');
 
-    $this->flushHeaders()
-        ->withCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+    $this->app['auth']->forgetGuards();
+    $this->flushHeaders()->withCredentials()->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
         ->getJson(route('sync.pull'))
         ->assertOk();
 
-    $this->flushHeaders()
-        ->withCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+    $this->app['auth']->forgetGuards();
+    $this->flushHeaders()->withCredentials()->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
         ->withHeader('Origin', 'https://evil.test')
         ->postJson(route('sync.push'), ['operations' => [
             syncOperation('status_change', $application->public_id, 2, [
@@ -363,4 +363,317 @@ test('rejected operations report validation errors and are logged', function () 
     expect($log->status)->toBe('partial')
         ->and($log->records_pushed)->toBe(0)
         ->and(SyncOperation::query()->where('operation_id', $operation['operation_id'])->first()?->result)->toBe('rejected');
+});
+
+test('browser device cookie allows same-origin sync posts and blocks cross-site posts', function () {
+    $user = User::factory()->create();
+    $status = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $application = Application::factory()->for($status, 'applicationStatus')->create(['version' => 2]);
+
+    $cookie = $this->actingAs($user)
+        ->postJson(route('sync.device.register'), ['device_name' => 'Browser phone', 'platform' => 'Android'])
+        ->assertCreated()
+        ->getCookie(ResolveDeviceToken::COOKIE_NAME, false);
+
+    $token = $cookie?->getValue();
+    expect($token)->toBeString()->not->toBeEmpty()
+        ->and($cookie?->isHttpOnly())->toBeTrue();
+
+    $cookiePost = function (array $headers, array $payload) use ($token) {
+        $this->app['auth']->forgetGuards();
+        $this->app['auth']->shouldUse('web');
+
+        return $this->flushHeaders()
+            ->withCredentials()
+            ->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+            ->withHeaders($headers)
+            ->postJson(route('sync.push'), ['operations' => [$payload]]);
+    };
+
+    $cookiePost(
+        ['Origin' => 'http://localhost:8000', 'Sec-Fetch-Site' => 'same-origin'],
+        syncOperation('update', $application->public_id, 2, ['actual_occupant' => 'Same origin occupant']),
+    )->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+    $this->app['auth']->forgetGuards();
+    $this->app['auth']->shouldUse('web');
+    $this->flushHeaders()
+        ->withCredentials()
+        ->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+        ->withHeader('Origin', 'http://localhost:8000')
+        ->withHeader('Sec-Fetch-Site', 'same-origin')
+        ->patchJson(route('sync.device.rename'), ['device_name' => 'Renamed via cookie'])
+        ->assertOk()
+        ->assertJsonPath('device.name', 'Renamed via cookie');
+
+    $cookiePost(
+        ['Origin' => 'https://evil.example', 'Sec-Fetch-Site' => 'cross-site'],
+        syncOperation('update', $application->public_id, 3, ['actual_occupant' => 'Cross site occupant']),
+    )->assertForbidden();
+
+    $cookiePost(
+        ['Sec-Fetch-Site' => 'cross-site'],
+        syncOperation('update', $application->public_id, 3, ['actual_occupant' => 'Cross site without origin']),
+    )->assertForbidden();
+
+    $cookiePost(
+        ['Origin' => 'https://evil.example'],
+        syncOperation('update', $application->public_id, 3, ['actual_occupant' => 'Cross site origin only']),
+    )->assertForbidden();
+
+    $cookiePost(
+        [],
+        syncOperation('update', $application->public_id, 3, ['actual_occupant' => 'No origin headers']),
+    )->assertForbidden();
+
+    $this->app['auth']->forgetGuards();
+    $this->app['auth']->shouldUse('web');
+    $this->flushHeaders()
+        ->withCredentials()
+        ->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+        ->getJson(route('sync.pull'))
+        ->assertOk();
+
+    expect($application->fresh()->actual_occupant)->toBe('Same origin occupant')
+        ->and((int) $application->fresh()->version)->toBe(3);
+});
+
+test('explicit bearer tokens and default-port origins behave correctly on unsafe sync requests', function () {
+    $user = User::factory()->create();
+    ['token' => $token] = syncDeviceFor($user);
+    $status = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $application = Application::factory()->for($status, 'applicationStatus')->create(['version' => 1]);
+
+    $this->withToken($token)
+        ->withHeader('Origin', 'https://external-client.example')
+        ->withHeader('Sec-Fetch-Site', 'cross-site')
+        ->postJson(route('sync.push'), ['operations' => [
+            syncOperation('update', $application->public_id, 1, ['actual_occupant' => 'Bearer client occupant']),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'applied');
+
+    $this->app['auth']->forgetGuards();
+    $this->flushHeaders()
+        ->withCredentials()
+        ->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+        ->withHeader('Origin', 'https://localhost')
+        ->withHeader('Sec-Fetch-Site', 'same-origin')
+        ->postJson('https://localhost/api/v1/sync/push', ['operations' => [
+            syncOperation('update', $application->public_id, 2, ['actual_occupant' => 'Default port occupant']),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'applied');
+
+    $this->app['auth']->forgetGuards();
+    $this->flushHeaders()
+        ->withCredentials()
+        ->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $token)
+        ->withHeader('Origin', 'https://localhost:444')
+        ->postJson('https://localhost/api/v1/sync/push', ['operations' => [
+            syncOperation('update', $application->public_id, 3, ['actual_occupant' => 'Wrong port occupant']),
+        ]])
+        ->assertForbidden();
+
+    expect($application->fresh()->actual_occupant)->toBe('Default port occupant')
+        ->and((int) $application->fresh()->version)->toBe(3);
+});
+
+test('signing out deletes this browser device token and forgets the sync cookie', function () {
+    $user = User::factory()->create();
+    ['device' => $device] = syncDeviceFor($user);
+    ['device' => $otherDevice, 'token' => $otherToken] = syncDeviceFor($user);
+
+    $this->assertDatabaseCount('personal_access_tokens', 2);
+
+    $this->app['auth']->forgetGuards();
+    $this->withCredentials()
+        ->withUnencryptedCookie(ResolveDeviceToken::COOKIE_NAME, $otherToken)
+        ->actingAs($user)
+        ->post(route('logout'))
+        ->assertRedirect(route('login'))
+        ->assertCookieExpired(ResolveDeviceToken::COOKIE_NAME);
+
+    expect($otherDevice->fresh()->tokens()->count())->toBe(0)
+        ->and($device->fresh()->tokens()->count())->toBe(1);
+});
+
+test('device cookie is secure when registration goes through the trusted loopback HTTPS proxy', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)
+        ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+        ->withHeader('X-Forwarded-Proto', 'https')
+        ->withHeader('X-Forwarded-Port', '8443')
+        ->postJson(route('sync.device.register'), [
+            'device_name' => 'Field phone',
+        ])
+        ->assertCreated();
+
+    $cookie = $response->getCookie(ResolveDeviceToken::COOKIE_NAME, false);
+
+    expect($cookie?->isSecure())->toBeTrue()
+        ->and($cookie?->isHttpOnly())->toBeTrue();
+});
+
+test('local resolution of a status change conflict appends a status log', function () {
+    $user = User::factory()->create();
+    ['token' => $token] = syncDeviceFor($user);
+    $pending = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $received = ApplicationStatus::query()->create(['name' => 'Received by PENRO', 'sort_order' => 2, 'is_active' => true]);
+    $application = Application::factory()->for($pending, 'applicationStatus')->create(['version' => 3]);
+
+    $this->withToken($token)
+        ->postJson(route('sync.push'), ['operations' => [
+            syncOperation('status_change', $application->public_id, 2, [
+                'application_status_id' => $received->id,
+                'remarks' => 'Received offline.',
+            ]),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'conflict');
+
+    $conflict = SyncConflict::query()->sole();
+
+    $this->withToken($token)
+        ->postJson(route('sync.conflicts.resolve', $conflict->public_id), [
+            'resolution' => 'local',
+            'base_version' => 3,
+        ])
+        ->assertOk()
+        ->assertJsonPath('status', 'resolved')
+        ->assertJsonPath('application.version', 4)
+        ->assertJsonPath('application.application_status_id', $received->id);
+
+    expect($application->fresh()->application_status_id)->toBe($received->id)
+        ->and(ApplicationStatusLog::query()->where('application_id', $application->id)->where('to_status_id', $received->id)->sole()->remarks)
+        ->toBe('Received offline.');
+});
+
+test('local resolution of an archive conflict archives without requiring field payload', function () {
+    $user = User::factory()->create();
+    ['token' => $token] = syncDeviceFor($user);
+    $status = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $application = Application::factory()->for($status, 'applicationStatus')->create(['version' => 4]);
+
+    app(ApplicationWriter::class)->update($application, ['actual_occupant' => 'Server occupant'], $user);
+    $serverVersion = $application->fresh()->version;
+
+    $this->withToken($token)
+        ->postJson(route('sync.push'), ['operations' => [
+            syncOperation('archive', $application->public_id, $serverVersion - 1),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'conflict');
+
+    $conflict = SyncConflict::query()->sole();
+
+    $this->withToken($token)
+        ->postJson(route('sync.conflicts.resolve', $conflict->public_id), [
+            'resolution' => 'local',
+            'base_version' => $serverVersion,
+        ])
+        ->assertOk()
+        ->assertJsonPath('status', 'resolved');
+
+    expect($application->fresh()->trashed())->toBeTrue()
+        ->and($conflict->fresh()->isOpen())->toBeFalse();
+});
+
+test('stale conflict resolution returns 409 with the fresh server copy and keeps conflict open', function () {
+    $user = User::factory()->create();
+    ['token' => $token] = syncDeviceFor($user);
+    $status = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $application = Application::factory()->for($status, 'applicationStatus')->create(['version' => 3]);
+
+    $this->withToken($token)
+        ->postJson(route('sync.push'), ['operations' => [
+            syncOperation('update', $application->public_id, 2, ['actual_occupant' => 'Offline occupant']),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'conflict');
+
+    app(ApplicationWriter::class)->update($application, ['actual_occupant' => 'Newer server occupant'], $user);
+
+    $conflict = SyncConflict::query()->sole();
+
+    $this->withToken($token)
+        ->postJson(route('sync.conflicts.resolve', $conflict->public_id), [
+            'resolution' => 'local',
+            'base_version' => 3,
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('status', 'stale')
+        ->assertJsonPath('server_version', 4)
+        ->assertJsonPath('application.actual_occupant', 'Newer server occupant');
+
+    expect($conflict->fresh()->isOpen())->toBeTrue()
+        ->and($application->fresh()->actual_occupant)->toBe('Newer server occupant');
+});
+
+test('update operations cannot change status outside the status change workflow', function () {
+    $user = User::factory()->create();
+    ['token' => $token] = syncDeviceFor($user);
+    $pending = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $received = ApplicationStatus::query()->create(['name' => 'Received by PENRO', 'sort_order' => 2, 'is_active' => true]);
+    $application = Application::factory()->for($pending, 'applicationStatus')->create(['version' => 2]);
+    $second = Application::factory()->for($pending, 'applicationStatus')->create(['version' => 1]);
+
+    $this->withToken($token)
+        ->postJson(route('sync.push'), ['operations' => [
+            syncOperation('update', $application->public_id, 2, [
+                'application_status_id' => $received->id,
+                'actual_occupant' => 'Offline occupant',
+            ]),
+            syncOperation('update', $second->public_id, 1, [
+                'application_status_id' => $received->id,
+            ]),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'applied')
+        ->assertJsonPath('results.1.status', 'rejected');
+
+    expect($application->fresh()->application_status_id)->toBe($pending->id)
+        ->and($application->fresh()->actual_occupant)->toBe('Offline occupant')
+        ->and($second->fresh()->application_status_id)->toBe($pending->id)
+        ->and(ApplicationStatusLog::query()->where('application_id', $application->id)->count())->toBe(0)
+        ->and(ApplicationStatusLog::query()->where('application_id', $second->id)->count())->toBe(0);
+});
+
+test('merged conflict resolution for update ignores application_status_id', function () {
+    $user = User::factory()->create();
+    ['token' => $token] = syncDeviceFor($user);
+    $pending = ApplicationStatus::query()->create(['name' => 'Pending', 'sort_order' => 1, 'is_active' => true]);
+    $received = ApplicationStatus::query()->create(['name' => 'Received by PENRO', 'sort_order' => 2, 'is_active' => true]);
+    $application = Application::factory()->for($pending, 'applicationStatus')->create(['version' => 3]);
+
+    $this->withToken($token)
+        ->postJson(route('sync.push'), ['operations' => [
+            syncOperation('update', $application->public_id, 2, [
+                'actual_occupant' => 'Offline occupant',
+                'application_status_id' => $received->id,
+            ]),
+        ]])
+        ->assertOk()
+        ->assertJsonPath('results.0.status', 'conflict');
+
+    $conflict = SyncConflict::query()->sole();
+
+    $this->withToken($token)
+        ->postJson(route('sync.conflicts.resolve', $conflict->public_id), [
+            'resolution' => 'merged',
+            'base_version' => 3,
+            'payload' => [
+                'actual_occupant' => 'Merged occupant',
+                'application_status_id' => $received->id,
+            ],
+        ])
+        ->assertOk()
+        ->assertJsonPath('status', 'resolved')
+        ->assertJsonPath('application.actual_occupant', 'Merged occupant')
+        ->assertJsonPath('application.application_status_id', $pending->id);
+
+    expect($application->fresh()->application_status_id)->toBe($pending->id)
+        ->and($application->fresh()->actual_occupant)->toBe('Merged occupant')
+        ->and(ApplicationStatusLog::query()->where('application_id', $application->id)->count())->toBe(0);
 });

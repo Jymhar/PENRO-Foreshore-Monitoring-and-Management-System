@@ -20,8 +20,12 @@ final class ResolveDeviceToken
 
             if (is_string($token) && $token !== '') {
                 $request->headers->set('Authorization', 'Bearer '.$token);
+                $request->attributes->set('syncTokenFromCookie', true);
             }
         }
+
+        // Sync endpoints must authenticate as the device token, never as a session user on the web guard.
+        config(['sanctum.guard' => []]);
 
         return $next($request);
     }

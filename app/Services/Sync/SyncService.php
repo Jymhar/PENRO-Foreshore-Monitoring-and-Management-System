@@ -231,17 +231,36 @@ final class SyncService
                     ? $validated['payload']
                     : ($conflict->local_payload['payload'] ?? []);
 
-                $rules = $this->applicationRules(false);
-                $fields = array_intersect_key($payload, $rules);
+                $localOperation = (string) ($conflict->local_payload['operation'] ?? 'update');
 
-                if ($fields === []) {
-                    throw ValidationException::withMessages([
-                        'payload' => 'No application fields were supplied for this resolution.',
-                    ]);
+                if ($localOperation === 'archive' && $resolution === 'local') {
+                    if ($current->trashed()) {
+                        $current = $this->writer->update($current, [], $actor);
+                    } else {
+                        $this->workflow->archive($current, $actor);
+                        $current->refresh();
+                    }
+                } elseif ($localOperation === 'restore' && $resolution === 'local') {
+                    if ($current->trashed()) {
+                        $this->workflow->restore($current, $actor);
+                        $current->refresh();
+                    } else {
+                        $current = $this->writer->update($current, [], $actor);
+                    }
+                } elseif ($localOperation === 'status_change') {
+                    $current = $this->resolveStatusChangeConflict($current, $payload, $actor);
+                } else {
+                    $fields = array_intersect_key($payload, $this->fieldUpdateRules());
+
+                    if ($fields === []) {
+                        throw ValidationException::withMessages([
+                            'payload' => 'No application fields were supplied for this resolution.',
+                        ]);
+                    }
+
+                    Validator::make($fields, $this->fieldUpdateRules())->validate();
+                    $current = $this->writer->update($current, $this->normalizeAttributes($fields), $actor);
                 }
-
-                Validator::make($fields, $rules)->validate();
-                $current = $this->writer->update($current, $this->normalizeAttributes($fields), $actor);
             }
 
             $conflict->forceFill([
@@ -265,6 +284,28 @@ final class SyncService
                 'conflict' => $this->serializeConflict($conflict->refresh()),
             ];
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function resolveStatusChangeConflict(Application $current, array $payload, User $actor): Application
+    {
+        $validated = Validator::make($payload, [
+            'application_status_id' => ['required', 'integer', Rule::exists('application_statuses', 'id')],
+            'remarks' => ['nullable', 'string', 'max:65535'],
+        ])->validate();
+
+        $statusId = (int) $validated['application_status_id'];
+
+        if ((int) $current->application_status_id === $statusId) {
+            return $this->writer->update($current, [], $actor);
+        }
+
+        $status = ApplicationStatus::query()->findOrFail($statusId);
+        $this->workflow->changeStatus($current, $status, $actor, $validated['remarks'] ?? null);
+
+        return $current->refresh();
     }
 
     /**
@@ -398,7 +439,7 @@ final class SyncService
                 return $conflict;
             }
 
-            $rules = $this->applicationRules(false);
+            $rules = $this->fieldUpdateRules();
             $fields = array_intersect_key($operation['payload'], $rules);
 
             if ($fields === []) {
@@ -617,6 +658,19 @@ final class SyncService
             'message' => $message,
             'errors' => [$field => [$message]],
         ];
+    }
+
+    /**
+     * Update rules excluding status so status history stays append-only through status_change.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function fieldUpdateRules(): array
+    {
+        $rules = $this->applicationRules(false);
+        unset($rules['application_status_id']);
+
+        return $rules;
     }
 
     /**

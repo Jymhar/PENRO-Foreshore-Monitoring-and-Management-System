@@ -765,17 +765,17 @@ new
                             <dt class="text-ink-500">Applied</dt>
                             <dd class="mt-0.5 font-medium text-ink-700">{{ $application->date_of_application?->format('M j, Y') ?? '—' }}</dd>
                         </div>
-                            <dd class="mt-0.5 font-medium text-ink-700">{{ $application->date_of_application?->format('M j, Y') ?? '—' }}</dd>
+
                         <div>
                             <dt class="text-ink-500">Land area</dt>
                             <dd class="mt-0.5 font-medium tabular-nums text-ink-700">{{ $application->total_land_area !== null ? number_format((float) $application->total_land_area, 2).' m²' : '—' }}</dd>
                         </div>
-                            <dd class="mt-0.5 font-medium tabular-nums text-ink-700">{{ $application->total_land_area !== null ? number_format((float) $application->total_land_area, 2).' m²' : '—' }}</dd>
+
                         <div>
                             <dt class="text-ink-500">Annual rental</dt>
                             <dd class="mt-0.5 font-medium tabular-nums text-ink-700">{{ $application->annual_rental !== null ? '₱'.number_format((float) $application->annual_rental, 2) : '—' }}</dd>
                         </div>
-                            <dd class="mt-0.5 font-medium tabular-nums text-ink-700">{{ $application->annual_rental !== null ? '₱'.number_format((float) $application->annual_rental, 2) : '—' }}</dd>
+                    </dl>
 
                     <div class="mt-3 flex items-center justify-between gap-3">
                         <a

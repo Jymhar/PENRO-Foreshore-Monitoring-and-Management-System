@@ -4,6 +4,7 @@ use App\Models\Application;
 use App\Models\ApplicationStatus;
 use App\Models\ApplicationStatusLog;
 use App\Models\Municipality;
+use App\Models\SyncConflict;
 use App\Models\User;
 use Database\Seeders\ApplicationStatusSeeder;
 
@@ -150,6 +151,61 @@ it('excludes soft-deleted applications from dashboard totals', function () {
         ->assertOk()
         ->assertSeeInOrder(['Applications on record', '1'])
         ->assertSee('1 record needs attention.');
+});
+
+it('shows open sync conflicts on the dashboard and hides resolved ones', function () {
+    $pending = ApplicationStatus::query()->where('name', 'Pending')->sole();
+    $application = Application::factory()->create([
+        'application_number' => 'FLA-CONFLICT-001',
+        'application_status_id' => $pending->id,
+        'version' => 4,
+    ]);
+
+    SyncConflict::factory()->create([
+        'application_id' => $application->id,
+        'base_version' => 2,
+        'server_version' => 4,
+        'status' => 'open',
+    ]);
+    SyncConflict::factory()->create([
+        'application_id' => $application->id,
+        'base_version' => 1,
+        'server_version' => 9,
+        'status' => 'resolved',
+        'resolution' => 'server',
+        'resolved_at' => now(),
+    ]);
+
+    $this->actingAs($this->administrator)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Offline sync conflicts')
+        ->assertSee('data-offline-conflict-count', false)
+        ->assertSee('FLA-CONFLICT-001')
+        ->assertSee('Base v2 vs server v4')
+        ->assertDontSee('Base v1 vs server v9');
+});
+
+it('links dashboard conflicts to reviewable offline URLs without Livewire navigation', function () {
+    $application = Application::factory()->create(['version' => 4]);
+    $conflict = SyncConflict::factory()->create([
+        'application_id' => $application->id,
+        'base_version' => 2,
+        'server_version' => 4,
+        'status' => 'open',
+    ]);
+
+    $reviewAllUrl = e(route('applications.index', ['conflicts' => 'open']));
+    $reviewOneUrl = e(route('applications.index', ['conflicts' => 'open', 'conflict' => $conflict->public_id]));
+
+    $this->actingAs($this->administrator)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('id="offline-modal-root"', false)
+        ->assertSee('data-open-sync', false)
+        ->assertSee('href="'.$reviewAllUrl.'"', false)
+        ->assertSee('href="'.$reviewOneUrl.'"', false)
+        ->assertSee('data-offline-open-conflicts', false);
 });
 
 it('reports incomplete readiness when reference data is missing', function () {

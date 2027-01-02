@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#183D32">
+    <title>Offline &middot; PENRO Foreshore</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <style>
+        :root { color-scheme: light; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 1.5rem;
+            background: #f7f5f0;
+            color: #1f2a26;
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+        }
+        main {
+            width: min(100%, 32rem);
+            padding: 2rem;
+            border: 1px solid #dcd8ce;
+            border-radius: 1rem;
+            background: #fff;
+            box-shadow: 0 12px 36px -28px rgba(24, 61, 50, .6);
+        }
+        .eyebrow { font-size: .68rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #9a7c44; }
+        h1 { margin: .75rem 0 .5rem; font-size: 1.45rem; color: #183D32; }
+        p { margin: 0 0 1rem; font-size: .9rem; line-height: 1.65; color: #4b5a54; }
+        a {
+            display: inline-flex;
+            align-items: center;
+            gap: .5rem;
+            padding: .65rem 1rem;
+            border-radius: .75rem;
+            background: #183D32;
+            color: #fff;
+            font-size: .875rem;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        a:hover { background: #235245; }
+    </style>
+</head>
+<body>
+    <main>
+        <p class="eyebrow">PENRO Foreshore</p>
+        <h1>This page is not available offline</h1>
+        <p>
+            You are offline and this page has not been cached on this device. The Applications register
+            and its synchronized records remain available offline.
+        </p>
+        <a href="/applications">Open offline applications register</a>
+    </main>
+</body>
+</html>

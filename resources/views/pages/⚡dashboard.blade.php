@@ -1,6 +1,7 @@
 ﻿<?php
 
 use App\Models\Municipality;
+use App\Models\SyncConflict;
 use App\Services\Monitoring\DashboardService;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
@@ -45,6 +46,13 @@ class extends Component
             },
             'firstName' => Str::of($name)->explode(' ')->first() ?: 'Administrator',
             'today' => now()->translatedFormat('l, F j, Y'),
+            'openSyncConflictCount' => SyncConflict::query()->where('status', 'open')->count(),
+            'openSyncConflicts' => SyncConflict::query()
+                ->with(['application', 'device'])
+                ->where('status', 'open')
+                ->latest()
+                ->limit(5)
+                ->get(),
             'readiness' => [
                 [
                     'label' => 'Administrator account',
@@ -179,6 +187,74 @@ class extends Component
                 ? 'No records yet'
                 : ($incompleteCount === 0 ? 'All records have area, rental, location, and a date' : 'Missing area, rental, location, or date')"
         />
+    </section>
+
+    <section
+        aria-label="Offline sync conflicts"
+        data-offline-sync-conflicts-section
+        class="rounded-2xl border {{ $openSyncConflictCount > 0 ? 'border-warning-600/30 bg-warning-50/50' : 'border-line-200 bg-white' }} p-5 shadow-sm sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-base font-semibold text-penro-900">Offline sync conflicts</h2>
+                    <span
+                        data-offline-conflict-count
+                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $openSyncConflictCount > 0 ? 'bg-warning-50 text-warning-600 ring-1 ring-inset ring-warning-600/20' : 'bg-parchment-100 text-ink-600 ring-1 ring-inset ring-line-200' }}">{{ number_format($openSyncConflictCount) }}</span>
+                </div>
+                <p class="mt-1 text-sm text-ink-500">
+                    @if ($openSyncConflictCount > 0)
+                        Conflicts never overwrite server data until reviewed. Offline pushes for conflicted records stay paused until resolved.
+                    @else
+                        No open offline sync conflicts. Server records are never overwritten by stale offline edits.
+                    @endif
+                </p>
+            </div>
+
+            <a
+                href="{{ route('applications.index', ['conflicts' => 'open']) }}"
+                data-offline-open-conflicts
+                class="inline-flex items-center gap-1.5 rounded-lg border border-line-300 bg-white px-3 py-1.5 text-xs font-semibold text-penro-900 transition hover:border-penro-800/40">
+                Review conflicts
+            </a>
+        </div>
+
+        <div data-offline-conflicts>
+            @if ($openSyncConflictCount > 0)
+                <ul class="mt-4 divide-y divide-line-200 rounded-xl border border-line-200 bg-white">
+                    @foreach ($openSyncConflicts as $conflict)
+                        <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                            <div class="min-w-0">
+                                @if ($conflict->application)
+                                    <a
+                                        href="{{ route('applications.show', $conflict->application) }}"
+                                        wire:navigate
+                                        class="font-semibold text-penro-900 hover:underline">
+                                        {{ $conflict->application->application_number }}
+                                    </a>
+                                @else
+                                    <span class="font-semibold text-ink-700">Removed application</span>
+                                @endif
+                                <p class="mt-0.5 text-xs text-ink-500">
+                                    {{ $conflict->device?->device_name ?? 'Unknown device' }}
+                                    &middot; Base v{{ $conflict->base_version }} vs server v{{ $conflict->server_version }}
+                                    &middot; {{ $conflict->created_at?->diffForHumans() }}
+                                </p>
+                            </div>
+
+                            <a
+                                href="{{ route('applications.index', ['conflicts' => 'open', 'conflict' => $conflict->public_id]) }}"
+                                data-offline-open-conflicts
+                                class="inline-flex items-center gap-1 rounded-lg bg-penro-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-penro-800">
+                                Compare &amp; resolve
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+                @if ($openSyncConflictCount > $openSyncConflicts->count())
+                    <p class="mt-2 text-xs text-ink-500">Showing {{ $openSyncConflicts->count() }} of {{ $openSyncConflictCount }} open conflicts.</p>
+                @endif
+            @endif
+        </div>
     </section>
 
     @if ($applicationCount === 0)
